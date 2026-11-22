@@ -41,7 +41,7 @@ static spi_device_handle_t spi_handle = NULL;
 
 //////////////////////////////////////////////////////////////////////////////
 // Write a register using command_bits = 8.
-static esp_err_t icm426xx_write_reg_SPI(uint8_t reg, uint8_t val)
+static esp_err_t write_reg_SPI(uint8_t reg, uint8_t val)
 {
     if (spi_handle == NULL)
         return ESP_FAIL;
@@ -58,31 +58,31 @@ static esp_err_t icm426xx_write_reg_SPI(uint8_t reg, uint8_t val)
 }
 
 // Write to MREG1 indirectly.
-static esp_err_t icm426xx_write_mreg1_SPI(uint8_t reg, uint8_t val)
+static esp_err_t write_mreg1(uint8_t reg, uint8_t val)
 {
     esp_err_t ret;
-    ret = icm426xx_write_reg_SPI(REG_BLK_SEL_W, 0x00); // Select MREG1.
+    ret = write_reg_SPI(REG_BLK_SEL_W, 0x00); // Select MREG1.
     if (ret != ESP_OK)
         return ret;
-    ret = icm426xx_write_reg_SPI(REG_MADDR_W, reg);
+    ret = write_reg_SPI(REG_MADDR_W, reg);
     if (ret != ESP_OK)
         return ret;
-    ret = icm426xx_write_reg_SPI(REG_M_W, val);
+    ret = write_reg_SPI(REG_M_W, val);
     if (ret != ESP_OK)
         return ret;
 
     esp_rom_delay_us(10); // Required 10-us delay after MREG access.
 
     // Reset BLK_SEL_W to 0x00.
-    return icm426xx_write_reg_SPI(REG_BLK_SEL_W, 0x00);
+    return write_reg_SPI(REG_BLK_SEL_W, 0x00);
 }
 
 // Read from MREG1 indirectly.
 static uint8_t icm426xx_read_mreg1_SPI(uint8_t reg)
 {
     uint8_t val = 0;
-    icm426xx_write_reg_SPI(REG_BLK_SEL_R, 0x00); // Select MREG1 for reading.
-    icm426xx_write_reg_SPI(REG_MADDR_R, reg);
+    write_reg_SPI(REG_BLK_SEL_R, 0x00); // Select MREG1 for reading.
+    write_reg_SPI(REG_MADDR_R, reg);
     esp_rom_delay_us(10);
 
     spi_transaction_t t = {
@@ -96,7 +96,7 @@ static uint8_t icm426xx_read_mreg1_SPI(uint8_t reg)
         val = t.rx_data[0];
     }
     esp_rom_delay_us(10);
-    icm426xx_write_reg_SPI(REG_BLK_SEL_R, 0x00);
+    write_reg_SPI(REG_BLK_SEL_R, 0x00);
     return val;
 }
 
@@ -153,22 +153,17 @@ static void read_attr()
     ESP_LOGI(TAG, "MREG1 TMST_CONFIG1: 0x%02x", tmst_cfg1);
 }
 
-void icm426xx_sleep_SPI()
+static void sleep_SPI()
 {
     if (spi_handle == NULL)
         return;
 
     ESP_LOGI(TAG, "entering sleep (PWR_MGMT0=0x00)");
-    icm426xx_write_reg_SPI(REG_PWR_MGMT0, 0x00);
-}
-
-////////// dummy
-void icm426xx_start_read_SPI()
-{
+    write_reg_SPI(REG_PWR_MGMT0, 0x00);
 }
 
 // Burst read 14 bytes: Accel & Gyro (12 bytes) + FSYNC time delta (2 bytes)
-void icm426xx_get_data_SPI()
+static void get_data_SPI()
 {
     if (spi_handle == NULL)
         return;
@@ -211,17 +206,16 @@ static void init_FSYNC()
     // Bit 0: TMST_EN = 1 (Enable timestamp)
     // Bit 1: TMST_FSYNC_EN = 1 (Enable FSYNC timestamp)
     // Bit 2: TMST_DELTA_EN = 1 (Enable timestamp delta)
-    icm426xx_write_mreg1_SPI(0x00, 0x07);
+    write_mreg1(0x00, 0x07);
 
-    icm426xx_write_reg_SPI(REG_PWR_MGMT0, 0x0F);    // Power ON (Accel + Gyro ON)
-    icm426xx_write_reg_SPI(REG_INTF_CONFIG0, 0x20); // Little Endian format
+    write_reg_SPI(REG_PWR_MGMT0, 0x0F);    // Power ON (Accel + Gyro ON)
+    write_reg_SPI(REG_INTF_CONFIG0, 0x20); // Little Endian format
 }
 
 esp_err_t icm426xx_init_SPI()
 {
-    IMU_sleep = icm426xx_sleep_SPI;
-    IMU_startRead = icm426xx_start_read_SPI;
-    IMU_getData = icm426xx_get_data_SPI;
+    IMU_sleep = sleep_SPI;
+    IMU_getData = get_data_SPI;
 
     const spi_bus_config_t bus_cfg = {
         .sclk_io_num = PIN_SCLK,
@@ -242,24 +236,24 @@ esp_err_t icm426xx_init_SPI()
         .flags = SPI_DEVICE_HALFDUPLEX | SPI_DEVICE_3WIRE,
     };
 
-    ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &bus_cfg, SPI_DMA_CH_AUTO));
-    ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &dev_cfg, &spi_handle));
+    ESP_RETURN_ON_ERROR(spi_bus_initialize(SPI2_HOST, &bus_cfg, SPI_DMA_CH_AUTO), TAG, "Failed to initialize SPI bus");
+    ESP_RETURN_ON_ERROR(spi_bus_add_device(SPI2_HOST, &dev_cfg, &spi_handle), TAG, "Failed to add SPI device");
 
     vTaskDelay(pdMS_TO_TICKS(10));
 
     // Step 1: Set 3-wire mode in DEVICE_CONFIG
-    icm426xx_write_reg_SPI(REG_DEVICE_CONFIG, 0x00);
+    write_reg_SPI(REG_DEVICE_CONFIG, 0x00);
 
     vTaskDelay(pdMS_TO_TICKS(10));
 
     // Step 2: Set initial configuration values
-    icm426xx_write_reg_SPI(REG_GYRO_CONFIG0, 0x45);  // 500dps, 1.6kHz
-    icm426xx_write_reg_SPI(REG_ACCEL_CONFIG0, 0x65); // ±2g, 1.6kHz
-    icm426xx_write_reg_SPI(REG_GYRO_CONFIG1, 0x00);  // bypass Lo-pass
-    icm426xx_write_reg_SPI(REG_ACCEL_CONFIG1, 0x07); // 40Hz Lo-pass
+    write_reg_SPI(REG_GYRO_CONFIG0, 0x45);  // 500dps, 1.6kHz
+    write_reg_SPI(REG_ACCEL_CONFIG0, 0x65); // ±2g, 1.6kHz
+    write_reg_SPI(REG_GYRO_CONFIG1, 0x00);  // bypass Lo-pass
+    write_reg_SPI(REG_ACCEL_CONFIG1, 0x07); // 40Hz Lo-pass
 
     init_FSYNC();
-    ESP_LOGI(TAG, "ICM-42670-L 3-Wire SPI Initialized with FSYNC Timestamp.");
+    ESP_LOGI(TAG, "ICM-426xx 3-Wire SPI Initialized with FSYNC Timestamp.");
     init_FSYNC(); // OMAJINAI for PWON RESET
     read_attr();
 

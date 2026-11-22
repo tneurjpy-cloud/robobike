@@ -256,12 +256,12 @@ void waitms(uint32_t t)
 
     do
     {
-        waitTaskms(10);
+        vTaskDelayms(10);
         if (gy_auto_cal_done)
         { // dim
             uint32_t current_brightness = get_led_brightness();
             set_led_brightness(0);
-            waitTaskms(100);
+            vTaskDelayms(100);
             set_led_brightness(current_brightness);
             gy_auto_cal_done = false;
         }
@@ -323,14 +323,13 @@ void userdeviceinit()
     gpio_config(&io_conf);
     gpio_set_level(IO_20, 0);
 
-    // IO21
-    io_conf.pin_bit_mask = (1ULL << IO_21);
-    io_conf.mode = GPIO_MODE_OUTPUT;
+    // IO21 for INSPECTION MODE CHANGE
+    io_conf.pin_bit_mask = (1ULL << GPIO_ISPCT);
+    io_conf.mode = GPIO_MODE_INPUT;
     io_conf.intr_type = GPIO_INTR_DISABLE;
-    io_conf.pull_down_en = GPIO_PULLDOWN_DISABLE;
+    io_conf.pull_down_en = GPIO_PULLDOWN_ENABLE;
     io_conf.pull_up_en = GPIO_PULLUP_DISABLE;
     gpio_config(&io_conf);
-    gpio_set_level(IO_21, 0);
 
     // LED1  setup
     init_led_pwm();
@@ -346,14 +345,14 @@ void deepSleep(uint32_t wup)
 
     savenvs();
     stopServo = true;
-    waitTaskms(100);
+    vTaskDelayms(100);
     esp_wifi_stop();
     esp_wifi_deinit();
     IMU_sleep();
     ledc_stop(LED_MODE, LED_CHANNEL, 0); 
-    gpio_reset_pin(LED_GPIO);
-    gpio_set_direction(LED_GPIO, GPIO_MODE_OUTPUT);
-    gpio_set_level(LED_GPIO, 0);
+    gpio_reset_pin(GPIO_LED);
+    gpio_set_direction(GPIO_LED, GPIO_MODE_OUTPUT);
+    gpio_set_level(GPIO_LED, 0);
     gpio_set_level(IO_0, 0);
     gpio_set_level(IO_1, 0);
     gpio_set_level(IO_20, 0);

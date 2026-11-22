@@ -49,7 +49,7 @@ static esp_err_t i2c_read(uint8_t reg, uint8_t *data, size_t len)
 
 // Accel+-  0:16g 1:8g 2:4g 3:2g
 // Gyro+-   0:250dps 1:500dps 2:1000dps 3:2000dps
-static esp_err_t icm426xx_get_fs(void)
+static esp_err_t get_fs(void)
 {
     uint8_t data;
     ESP_RETURN_ON_ERROR(i2c_read(ACCEL_CONFIG0, &data, 1), TAG, "Read ACCEL_CONFIG0 failed");
@@ -76,7 +76,7 @@ static esp_err_t read_who_am_i(void)
     return ESP_OK;
 }
 
-void icm426xx_sleep_I2C(void)
+static void sleep_I2C(void)
 {
     uint8_t sleep_mode = 0x00; // GYRO_MODE=00 (off), ACCEL_MODE=00 (off), IDLE=0, ACCEL_LP_CLK_SEL=0
     ESP_LOGI(TAG, "entering sleep (PWR_MGMT0=0x%02X)", sleep_mode);
@@ -87,15 +87,6 @@ void icm426xx_sleep_I2C(void)
 static uint8_t raw[12] = {0};
 static volatile bool i2c_done = true;
 
-//// call this to start reading
-void icm426xx_start_read_I2C(void)
-{
-    static uint8_t addr[1] = {ACCEL_DATA_X1};
-
-    i2c_done = false;
-    i2c_master_transmit_receive(dev_handle, addr, 1, raw, 12, 0);
-}
-
 //// I2C end of read data
 static bool IRAM_ATTR i2c_trans_done_callback(i2c_master_dev_handle_t dev_handle,
                                               const i2c_master_event_data_t *event_data,
@@ -105,32 +96,39 @@ static bool IRAM_ATTR i2c_trans_done_callback(i2c_master_dev_handle_t dev_handle
     return false;
 }
 
-//// Call this after icm426xx_start_read()
-void icm426xx_get_data_I2C()
+//// I2C reading
+static void get_data_I2C()
 {
     uint32_t timeout = 0;
+    static uint8_t addr[1] = {ACCEL_DATA_X1};
+
+    i2c_done = false;
+    i2c_master_transmit_receive(dev_handle, addr, 1, raw, 12, 0);
 
     while (!i2c_done && timeout < 100)
     { // timeout = 2ms
         esp_rom_delay_us(10);
         timeout++;
     }
-    acc.x = ((int16_t *)raw)[0] * AC_SENSITIVITY;
-    acc.y = ((int16_t *)raw)[1] * AC_SENSITIVITY;
-    acc.z = ((int16_t *)raw)[2] * AC_SENSITIVITY;
-    acc.gx = ((int16_t *)raw)[3] * GY_SENSITIVITY;
-    acc.gy = ((int16_t *)raw)[4] * GY_SENSITIVITY;
-    acc.gz = ((int16_t *)raw)[5] * GY_SENSITIVITY;
+    int16_t *raw_16 = (int16_t *)raw;
+    acc.x = raw_16[0] * AC_SENSITIVITY;
+    acc.y = raw_16[1] * AC_SENSITIVITY;
+    acc.z = raw_16[2] * AC_SENSITIVITY;
+    acc.gx = raw_16[3] * GY_SENSITIVITY;
+    acc.gy = raw_16[4] * GY_SENSITIVITY;
+    acc.gz = raw_16[5] * GY_SENSITIVITY;
+}
+
+static esp_err_t write_reg_I2C(uint8_t reg, uint8_t val)
+{
+    return i2c_write(reg, &val, 1);
 }
 
 ///////////////////////////////////////////////////////////////////////////////////
 esp_err_t icm426xx_init_I2C(void)
 {
-    uint8_t cfg;
-
-    IMU_sleep = icm426xx_sleep_I2C;
-    IMU_startRead = icm426xx_start_read_I2C;
-    IMU_getData = icm426xx_get_data_I2C;
+    IMU_sleep = sleep_I2C;
+    IMU_getData = get_data_I2C;
 
     // --- Phase 1: Create the I2C bus for initial synchronous writes. ---
     i2c_master_bus_config_t bus_config = {
@@ -151,33 +149,22 @@ esp_err_t icm426xx_init_I2C(void)
     ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(bus_handle, &dev_config, &dev_handle), TAG, "Phase1 add dev failed");
 
     // --- Configure IMU registers. ---
-    cfg = 0x45; // GYRO_UI_FS_SEL=500dps(0100), GYRO_ODR=1.6KHz(0101)
-    ESP_RETURN_ON_ERROR(i2c_write(GYRO_CONFIG0, &cfg, 1), TAG, "GYRO_CONFIG0 write failed");
-
-    cfg = 0x65; // 0b01100101
-    ESP_RETURN_ON_ERROR(i2c_write(ACCEL_CONFIG0, &cfg, 1), TAG, "ACCEL_CONFIG0 write failed");
-
-    cfg = ACC_LOPASS_NON; // bypass Lo-pass
-    ESP_RETURN_ON_ERROR(i2c_write(GYRO_CONFIG1, &cfg, 1), TAG, "GYRO_CONFIG1 write failed");
-
-    cfg = ACC_LOPASS_40HZ; // 40Hz Lo-pass
-    ESP_RETURN_ON_ERROR(i2c_write(ACCEL_CONFIG1, &cfg, 1), TAG, "ACCEL_CONFIG1 write failed");
-
-    cfg = 0x0F; // --- Power ON (Accel + Gyro ON) ---
-    ESP_RETURN_ON_ERROR(i2c_write(PWR_MGMT0, &cfg, 1), TAG, "PWR_MGMT0 write failed");
-
-    cfg = 0x20; // Change to Little Endian format
-    ESP_RETURN_ON_ERROR(i2c_write(INTF_CONFIG0, &cfg, 1), TAG, "INTF_CONFIG0 write failed");
+    write_reg_I2C(GYRO_CONFIG0, 0x45);             // GYRO_UI_FS_SEL=500dps(0100), GYRO_ODR=1.6KHz(0101)
+    write_reg_I2C(ACCEL_CONFIG0, 0x65);            // 0b01100101
+    write_reg_I2C(GYRO_CONFIG1, ACC_LOPASS_NON);   // bypass Lo-pass
+    write_reg_I2C(ACCEL_CONFIG1, ACC_LOPASS_40HZ); // 40Hz Lo-pass
+    write_reg_I2C(PWR_MGMT0, 0x0F);                // Power ON (Accel + Gyro ON)
+    write_reg_I2C(INTF_CONFIG0, 0x20);             // Change to Little Endian format
 
     // Verify registers and check WHO_AM_I.
-    ESP_RETURN_ON_ERROR(read_who_am_i(), TAG, "WHO_AM_I check failed");
-    ESP_RETURN_ON_ERROR(icm426xx_get_fs(), TAG, "get_fs failed");
+    read_who_am_i();
+    get_fs();
 
     // --- Release the Phase 1 bus. ---
-    ESP_RETURN_ON_ERROR(i2c_master_bus_rm_device(dev_handle), TAG, "rm_device failed");
-    ESP_RETURN_ON_ERROR(i2c_del_master_bus(bus_handle), TAG, "del_master_bus failed");
+    i2c_master_bus_rm_device(dev_handle);
+    i2c_del_master_bus(bus_handle);
 
-    waitTaskms(100);
+    vTaskDelayms(100);
 
     // --- Configure GPIO (IMU_INT0). ---
     gpio_config_t io_conf = {
@@ -187,7 +174,7 @@ esp_err_t icm426xx_init_I2C(void)
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .pull_up_en = GPIO_PULLUP_DISABLE,
     };
-    ESP_RETURN_ON_ERROR(gpio_config(&io_conf), TAG, "GPIO config failed");
+    gpio_config(&io_conf);
 
     // --- Phase 2: Recreate the I2C bus for asynchronous transfers with trans_queue_depth configured. ---
     i2c_master_bus_config_t async_bus_config = {
@@ -199,14 +186,15 @@ esp_err_t icm426xx_init_I2C(void)
         .flags.enable_internal_pullup = true,
         .trans_queue_depth = 10,
     };
-    ESP_RETURN_ON_ERROR(i2c_new_master_bus(&async_bus_config, &bus_handle), TAG, "Phase2 bus init failed");
-    ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(bus_handle, &dev_config, &dev_handle), TAG, "Phase2 add dev failed");
+    i2c_new_master_bus(&async_bus_config, &bus_handle);
+    i2c_master_bus_add_device(bus_handle, &dev_config, &dev_handle);
 
     // Register the callback.
     i2c_master_event_callbacks_t cbs = {
         .on_trans_done = i2c_trans_done_callback,
     };
-    ESP_RETURN_ON_ERROR(i2c_master_register_event_callbacks(dev_handle, &cbs, NULL), TAG, "Register callbacks failed");
+    i2c_master_register_event_callbacks(dev_handle, &cbs, NULL);
+    ESP_LOGI(TAG, "ICM-426xx I2C initialized.");
 
     return ESP_OK;
 }

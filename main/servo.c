@@ -4,50 +4,6 @@
 Servo control timer chart (4 stages, 4000-us frame, shared by all servos)
 2026.11.04 chg. for PCB v6
 
-    == : H level
-    __ : L level or stop
-    -- : count up running, pause
-    +  : start
-    |  : fire interrupt
-
-LEDC_CHANNEL_1, 0, 2 --> GPIO_STR, DRV, EX1 (variable duty from 0% to 100%)
-ex1sv      s0          s1            s2        s3  pause
-____+____________|=============+======______+_________---__+=======
-STRsv(FSYNC) s0        s1            s2        s3  pause
-____|============+======_______+____________+_________---__+=======
-        1000us    500us  500us     1000us       1000+375us
-GPIO_STR-->FSYNC external edge input to IMU
-
-sync_timer(gptimer)
-CB         cb0           cb1           cb2           cb3
-____|-------|-------------|-------------|-------------|_________|-
-    0      700us        1700us        2700us        3700us
-      FIRSTWT   STGINTRVL     STGINTRVL    STGINTRVL+
-
-CallBackFunctions
-cbStrIn: (GPIO external interrupt)
-  Start sync_timer to trigger cb0 after FIRSTWT us.
-
-cb0: (gptimer countup interrupt)
-  Wake ControlTask.
-  Read IMU data and calculate outputs for all servos.
-  Write str and mot s1 duty (0-100%).
-  Write std servo s0 duty (100%).
-  Start the timer interrupt after 1000 us.
-
-cb1: (gptimer countup interrupt)
-  Write std s1 duty (0-100%).
-  Write str and mot servo s2 duty (0%).
-  Start the timer interrupt after 1000 us.
-
-cb2: (gptimer countup interrupt)
-  Write std servo s2 duty (0%).
-  Start the timer interrupt after 1000 us.
-
-cb3: (gptimer countup interrupt)
-  Write str and mot servo s0 duty (100%).
-  Stop sync_timer.
-
 //////////////////////////////////////////////////////////////////////////*/
 
 #include "project.h"
@@ -94,37 +50,11 @@ const TSave savedefault = {
     .auto_circ_gain = 0.75f                                // (float) autoCirclingGain
 };
 
-static uint32_t firstDelay_us; // us start delay for sync_timer
-uint32_t PWM_pause_us = 1;     // us servo_PWM_timer into PLL slave of IMU
-uint32_t sv_freq;              // [Hz] Servo control calculation period
-
-float sv_term;
-#define STG_INTRVL 1000                                // 1ms / 1MHz
-#define PWM_pause_us_NOMINAL (IMU_ODR_TERM * 7 - 4000) // 375us this is only initial value
-#define FSYNC_TIME_D_NOMINAL 600
-
-// gpTimer for synchronization
-typedef enum // servo sync timer callback step
-{
-    cb0 = 0,
-    cb1,
-    cb2,
-    cb3,
-} TSyncCBStep;
-
-static volatile TSyncCBStep sync_step = cb0;
-static gptimer_handle_t sync_timer;
-static TaskHandle_t xControlTaskHandle;
-
-// Buffer the variable s2 duty for std (ex1), calculated by the task.
-static volatile uint32_t duty_ex1_s2 = 0;
+// Buffer the duty for std (ex1), calculated by the task.
+extern float servo_pulse_us[3]; // usec [mot, str, ex1];
 
 // Preserve the previous values to prevent a 2000-us pulse if the task is late.
-uint32_t duty_str_prev = 2048;        // Initial neutral value (equivalent to 1500 us).
-static uint32_t duty_mot_prev = 2048; // Initial neutral value (equivalent to 1500 us).
 extern void icm426xx_discard_data_SPI();
-
-#include <math.h>
 
 // for sin wave sweep ////////////////////////////////////////////////////
 #define DT() (float)(1.0f / sv_freq) // Sampling period (ms)
@@ -269,9 +199,8 @@ void wait_ex1_angle()
     ESP_LOGI(TAG, "wait ex1");
     while (ex1_cmd != ex1_out)
     {
-        waitTaskms(10);
+        vTaskDelayms(10);
     }
-    ESP_LOGI(TAG, "wait end");
 }
 
 /// in ControlTask ///
@@ -295,15 +224,12 @@ static void do_ex1_out()
         ex1_out = ex1_cmd;
     }
 
-    float pulsew = (float)((ex1_out * ANG2PULSE) + 1500.0f);
-
+    float pulsew = (ex1_out * ANG2PULSE) + (float)PWM_NUTLEN;
     if (pulsew < (float)PWM_MINLEN)
         pulsew = (float)PWM_MINLEN;
-    if (pulsew > (float)PWM_MAXLEN)
+    else if (pulsew > (float)PWM_MAXLEN)
         pulsew = (float)PWM_MAXLEN;
-
-    float pulse_s1 = pulsew - (float)PWM_STAGE_LEN;
-    duty_ex1_s2 = (int32_t)(pulse_s1 * ((float)PWM_DUTY_100 / (float)PWM_STAGE_LEN));
+    servo_pulse_us[SV_CH_EX1] = pulsew;
 }
 
 ///////////////////////////////////////////////////////////////////
@@ -311,7 +237,7 @@ void wait_mot_duty()
 {
     while (mot_cmd != mot_out)
     {
-        waitTaskms(10);
+        vTaskDelayms(10);
     }
 }
 
@@ -341,19 +267,12 @@ static void do_mot_out()
         mot_out = mot_cmd;
     }
 
-    int32_t mot_pw = (int)(mot_out * (1000.0f / 100.0f)) + 1500;
-
-    if (mot_pw < PWM_MINLEN)
-        mot_pw = PWM_MINLEN;
-    if (mot_pw > PWM_MAXLEN)
-        mot_pw = PWM_MAXLEN;
-
-    uint32_t pulse_s1 = mot_pw - PWM_STAGE_LEN;
-    uint32_t duty_s1 = (pulse_s1 * PWM_DUTY_100) / PWM_STAGE_LEN;
-
-    ledc_set_duty(LED_MODE, svch_mot.channel, duty_s1);
-    ledc_update_duty(LED_MODE, svch_mot.channel);
-    duty_mot_prev = duty_s1;
+    float pulsew = (mot_out * ANG2PULSE) + (float)PWM_NUTLEN;
+    if (pulsew < (float)PWM_MINLEN)
+        pulsew = (float)PWM_MINLEN;
+    else if (pulsew > (float)PWM_MAXLEN)
+        pulsew = (float)PWM_MAXLEN;
+    servo_pulse_us[SV_CH_MOT] = pulsew;
 }
 
 ///////////////////////////////////////////////////////////////////
@@ -396,20 +315,12 @@ static void str_easing()
 // servo control task
 void str_pwm_out(float angle)
 {
-    str_out = angle;
-    // calculate in float
-    float pulsew = (float)((angle + (float)saved.str0) * ANG2PULSE) + 1500.0f;
-
+    float pulsew = (angle + (float)saved.str0) * ANG2PULSE + (float)PWM_NUTLEN;
     if (pulsew < (float)PWM_MINLEN)
         pulsew = (float)PWM_MINLEN;
-    if (pulsew > (float)PWM_MAXLEN)
+    else if (pulsew > (float)PWM_MAXLEN)
         pulsew = (float)PWM_MAXLEN;
-
-    float pulse_s1 = pulsew - (float)PWM_STAGE_LEN; // usec
-    uint32_t duty_s1 = (uint32_t)(pulse_s1 * ((float)PWM_DUTY_100 / (float)PWM_STAGE_LEN));
-    ledc_set_duty(LED_MODE, svch_str.channel, duty_s1);
-    ledc_update_duty(LED_MODE, svch_str.channel);
-    duty_str_prev = duty_s1;
+    servo_pulse_us[SV_CH_STR] = pulsew;
 }
 
 void wait_str_angle()
@@ -417,9 +328,8 @@ void wait_str_angle()
     ESP_LOGI(TAG, "wait str");
     while (str_target != str_cmd1)
     {
-        waitTaskms(10);
+        vTaskDelayms(10);
     }
-    ESP_LOGI(TAG, "wait str end");
 }
 
 ////////////////////////////////////////////////////////////////////////////////////
@@ -435,6 +345,7 @@ static const float spd_g_tbl_x[] =
 static const float spd_g_tbl_y[] =
     {1.75f, 1.0f};
 
+//// call in WEB service context
 void rollgain_setup()
 {
     gain_roll_using = saved.gain_w_roll *
@@ -442,15 +353,18 @@ void rollgain_setup()
                               sizeof(spd_g_tbl_y) / sizeof(spd_g_tbl_y[0]));
 }
 
+// 100-200us to do this
 static void gyroServiceLoop()
 {
     static float last_str_dev = 0.0f;
     static float str_diff_lps = 0.0f;
     float w_roll_dev, str_dev, str_dev_diff;
     float w_roll_cmd;
+    extern void servo_pulse_setup(int ch, int seq);
 
     gpio_set_level(IO_0, 1); // 20~60us to do
-    IMU_startRead();
+    str_pwm_out(str_out);    // Fallback to previous value if late
+    servo_pulse_setup(SV_CH_STR, 1);
     IMU_getData();
     if (auto_en)
     { // self-balancing control calculation
@@ -460,8 +374,6 @@ static void gyroServiceLoop()
         w_roll_cmd = str_dev * saved.gain_str + str_diff_lps * saved.gain_str_diff;
         w_roll_dev = w_roll_cmd - IMU_roll();
         str_out -= w_roll_dev * gain_roll_using * sv_term; // Speed-adaptive gain
-        chklimit(&str_out, STRMAX);
-        str_pwm_out(str_out);
         last_str_dev = str_dev;
     }
     else
@@ -469,28 +381,23 @@ static void gyroServiceLoop()
         swp_sg = get_sweep_sine_value();
         last_str_dev = 0.0f;
         str_diff_lps = 0.0f;
-        str_out = 0.0f;
-        str_pwm_out(str_target + swp_sg);
+        str_out = str_target + swp_sg;
         if (IMU_getZero())
             saved.acc_offset = acc_offset;
     }
-
+    str_pwm_out(str_out);
+    servo_pulse_setup(SV_CH_STR, 1);
     gpio_set_level(IO_0, 0);
 }
 
 // Wakeup on sync_timer_isr/cb0, do str. mot. servo output
-static void ControlTask(void *pvParameters)
+void ControlTask(void *pvParameters)
 {
     for (;;)
     {                                            // 90-250us to do
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY); // wait for servo pulse timing
 
         gpio_set_level(GPIO_IR_LED, 1); // IR LED ON
-        // Preload the previous values in case communication delays the update.
-        ledc_set_duty(LED_MODE, svch_str.channel, duty_str_prev);
-        ledc_update_duty(LED_MODE, svch_str.channel);
-        ledc_set_duty(LED_MODE, svch_mot.channel, duty_mot_prev);
-        ledc_update_duty(LED_MODE, svch_mot.channel);
 
         gyroServiceLoop(); // Read the IMU as early as possible; latch newer data if available in time.
 
@@ -504,183 +411,10 @@ static void ControlTask(void *pvParameters)
     }
 }
 
-/////////////////////////////////////////////////////////////////////////////
-// Only for PCB <= v05
-/////////////////////////////////////////////////////////////////////////////
-// gptimer interrupt handler 1000us interval state machine.
-// If stopServo is true, the servo output will be lowered and the timer will continue to run.
-static bool IRAM_ATTR sync_timer_isr_cb(
-    gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_ctx)
-{
-    gptimer_alarm_config_t next_alarm = {0};
-    next_alarm.flags.auto_reload_on_alarm = false;
-    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-    bool res = false;
-
-    switch (sync_step)
-    {
-    case cb0:
-        vTaskNotifyGiveFromISR(xControlTaskHandle, &xHigherPriorityTaskWoken);
-        if (!stopServo)
-        {
-            ledc_set_duty(LED_MODE, svch_ex1.channel, PWM_DUTY_100);
-            ledc_update_duty(LED_MODE, svch_ex1.channel);
-        }
-        next_alarm.alarm_count = firstDelay_us + STG_INTRVL;
-        gptimer_set_alarm_action(timer, &next_alarm);
-        res = true;
-        sync_step++;
-        break;
-
-    case cb1:
-        ledc_set_duty(LED_MODE, svch_str.channel, PWM_DUTY_0);
-        ledc_update_duty(LED_MODE, svch_str.channel);
-        ledc_set_duty(LED_MODE, svch_mot.channel, PWM_DUTY_0);
-        ledc_update_duty(LED_MODE, svch_mot.channel);
-        if (!stopServo)
-        {
-            ledc_set_duty(LED_MODE, svch_ex1.channel, duty_ex1_s2);
-            ledc_update_duty(LED_MODE, svch_ex1.channel);
-        }
-        next_alarm.alarm_count = firstDelay_us + STG_INTRVL * 2;
-        gptimer_set_alarm_action(timer, &next_alarm);
-        sync_step++;
-        break;
-
-    case cb2:
-        ledc_set_duty(LED_MODE, svch_ex1.channel, PWM_DUTY_0);
-        ledc_update_duty(LED_MODE, svch_ex1.channel);
-
-        next_alarm.alarm_count = firstDelay_us + STG_INTRVL * 3;
-        gptimer_set_alarm_action(timer, &next_alarm);
-        sync_step++;
-        break;
-
-    case cb3: //Outputs are all L in this stage 
-        if (!stopServo)
-        {
-            ledc_set_duty(LED_MODE, svch_str.channel, PWM_DUTY_100);
-            ledc_update_duty(LED_MODE, svch_str.channel);
-            ledc_set_duty(LED_MODE, svch_mot.channel, PWM_DUTY_100);
-            ledc_update_duty(LED_MODE, svch_mot.channel);
-        }
-        ledc_set_duty(LED_MODE, svch_ex1.channel, PWM_DUTY_0);
-        ledc_update_duty(LED_MODE, svch_ex1.channel);
-        sync_step = cb0;
-        gptimer_stop(timer); // Stop the timer and wait for an external interrupt.
-
-        //// PLL synchronise to IMU ODR
-        extern volatile uint16_t fsync_time_delta;
-        if (PCBver <= 5)
-        {
-            PWM_pause_us = 0;
-        }
-        else if (fsync_time_delta < FSYNC_TIME_D_NOMINAL - 5)
-        {
-            PWM_pause_us = PWM_pause_us_NOMINAL - 2; // 375us - 2
-        }
-        else if (fsync_time_delta < FSYNC_TIME_D_NOMINAL)
-        {
-            PWM_pause_us = PWM_pause_us_NOMINAL - 1; // 375us - 1
-        }
-        else if (fsync_time_delta < FSYNC_TIME_D_NOMINAL + 1)
-        {
-            PWM_pause_us = PWM_pause_us_NOMINAL; // 375us
-        }
-        else if (fsync_time_delta < FSYNC_TIME_D_NOMINAL + 6)
-        {
-            PWM_pause_us = PWM_pause_us_NOMINAL + 1; // 375us + 1
-        }
-        else
-        {
-            PWM_pause_us = PWM_pause_us_NOMINAL + 2; // 375us + 2
-        }
-        // LEDC pause time
-        ledc_timer_pause(LED_MODE, servo_PWM_timer.timer_num);
-        esp_rom_delay_us(PWM_pause_us);
-        ledc_timer_resume(LED_MODE, servo_PWM_timer.timer_num);
-        break;
-    }
-
-    return res;
-}
-
-// PulseIn: Servo signal detection ISR; detect the GPIO_STR rising edge at the start of s0.
-static gptimer_alarm_config_t first_alarm;
-static void IRAM_ATTR gpio_PulseIn_isr_handler(void *arg)
-{
-    // Respond only while waiting for an external interrupt.
-    if (sync_step != cb0)
-    {
-        return;
-    }
-    gptimer_set_raw_count(sync_timer, 0);
-    gptimer_set_alarm_action(sync_timer, &first_alarm);
-    gptimer_start(sync_timer);
-}
-
-////////////////////////////////////////////////////////////////////////////
 void servo_init()
 {
+    extern void servo_PWM_init();
+
     pyaw_coeff = &saved.yaw_coeff;
-
-    // Create control calculation task
-    xTaskCreate(ControlTask, "ControlTask", 2048, NULL, configMAX_PRIORITIES - 1, &xControlTaskHandle);
-
-    // PCB version check
-    if (PCBver <= 5)
-    { // IMU = I2C
-        firstDelay_us = 400;
-        sv_freq = 250;
-        svch_ex1.gpio_num = GPIO_NUM_9; // PCB v05 for stand servo;
-    }
-    else
-    {                                   // PCB ver. >= 6 IMU = SPI, GPIO_FSYNC
-        firstDelay_us = 700;            //
-        sv_freq = 228;                  // Synchronize the 4-ms cycle with the IMU ODR of 228 Hz.
-        svch_ex1.gpio_num = GPIO_NUM_6; // PCB v06 or later;
-    }
-    sv_term = 1.0f / (float)sv_freq;
-    first_alarm.alarm_count = firstDelay_us;
-    first_alarm.flags.auto_reload_on_alarm = false;
-
-    // gptimer setup
-    const gptimer_config_t timer_config = {
-        .clk_src = GPTIMER_CLK_SRC_DEFAULT,
-        .direction = GPTIMER_COUNT_UP,
-        .resolution_hz = TIMER_RES_HZ, // 1MHz= 1us resolution
-    };
-    gptimer_new_timer(&timer_config, &sync_timer);
-    const gptimer_event_callbacks_t cbs = {
-        .on_alarm = sync_timer_isr_cb,
-    };
-    gptimer_register_event_callbacks(sync_timer, &cbs, NULL);
-    gptimer_enable(sync_timer);
-
-    // Attach a GPIO INPUT interrupt directly to the PWM OUTPUT pin
-    gpio_config_t io_conf = {
-        .intr_type = GPIO_INTR_POSEDGE,
-        .mode = GPIO_MODE_INPUT,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-    };
-    io_conf.pin_bit_mask = (1ULL << svch_str.gpio_num);
-
-    gpio_config(&io_conf);
-    gpio_install_isr_service(0);
-    gpio_isr_handler_add(svch_str.gpio_num, gpio_PulseIn_isr_handler, NULL);
-
-    // PWM timer setup
-    ledc_timer_config(&servo_PWM_timer);
-    ledc_channel_config(&svch_mot);
-    ledc_channel_config(&svch_str);
-    ledc_channel_config(&svch_ex1);
-
-    // servo initial value
-    set_mot_duty(0.0f, 0.0f);
-    set_str_cmd(0.0f, 0.0f);
-    set_ex1_angle(saved.ang_std_nut + STD_STD_NUT, 0.0f);
-
-    auto_disable();
-    ESP_LOGI(TAG, "3 servos integrated into INTERLEAVED SYNC mode.");
+    servo_PWM_init();
 }

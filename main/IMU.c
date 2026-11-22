@@ -25,7 +25,7 @@ void icm426xx_start_read_SPI();
 void icm426xx_get_data_SPI();
 
 void (*IMU_sleep)();
-void (*IMU_startRead)();
+// void (*IMU_startRead)();
 void (*IMU_getData)();
 
 //////////////////////////////////////////////////////////////
@@ -85,7 +85,7 @@ void calibrate_roll()
     {
         IMU_roll();
         gyro_data[i] = gy;
-        waitTaskms(1000);
+        vTaskDelayms(1000);
     }
     getZeroDoing = false;
 }

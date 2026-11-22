@@ -1,12 +1,12 @@
 /*////////////////////////////////////////////////////////////////////////////////
 project.h        ROBOBIKE project
 
-Copyright 2026.11.10  ROBOBIKEJP M.Tanaami
+Copyright 2026.11.22  ROBOBIKEJP M.Tanaami
 ////////////////////////////////////////////////////////////////////////////////*/
 
 #pragma once
 
-#define PROGVER 1044 // version for program
+#define PROGVER 1045 // version for program
 #define DATAVER 6    // version for saved data in NVS
 
 #include <stdint.h>
@@ -67,15 +67,19 @@ Copyright 2026.11.10  ROBOBIKEJP M.Tanaami
 
 #define GPIO_IR_LED IO_1 // IR LED
 #define GPIO_IR_PTR IO_2 // IR photo Transistor
-#define LED_GPIO IO_3
+#define GPIO_LED IO_3
 #define GPIO_DRV IO_4
 #define GPIO_STR IO_5
 #define I2C_MASTER_SDA_IO IO_6
 #define I2C_MASTER_SCL_IO IO_7
 #define GPIO_STR_IN IO_8
 #define GPIO_FSYNC IO_10
+#define GPIO_ISPCT IO_21
 
 ///////////////// R/C servo using /////////////////
+#define SV_CH_MOT 0
+#define SV_CH_STR 1
+#define SV_CH_EX1 2
 #define SERVO_NEUTRAL_DUTY (1500.0f) // 0deg 1500us
 #define STR_ADJ_MIN (-90)            //
 #define STR_ADJ_MAX (90)             //
@@ -141,8 +145,9 @@ typedef enum         // State definitions for automatic turn correction
 #define PWM_DUTY_0 0         //
 #define PWM_DUTY_100 4096    // Fixed value for 100% duty at 12-bit resolution
 #define PWM_STAGE_LEN 1000   // us
-#define PWM_MAXLEN 1990      // us
-#define PWM_MINLEN 1010      // us
+#define PWM_MAXLEN 2200      // us
+#define PWM_MINLEN 800       // us
+#define PWM_NUTLEN 1500      //
 #define CB0DELAY 10          // us
 
 //// LED PWM using ////////////////////////////////////////////////////////////////
@@ -161,7 +166,7 @@ typedef enum         // State definitions for automatic turn correction
 #define SLEEPINTERVAL (30 * 1000UL)          // 30 seconds in milliseconds
 #define SLEEP_DURATION_MS (15 * 60 * 1000UL) // 15min to sleep
 #define millis() ((uint32_t)(esp_timer_get_time() / 1000))
-#define waitTaskms(xms) vTaskDelay(pdMS_TO_TICKS(xms))
+#define vTaskDelayms(xms) vTaskDelay(pdMS_TO_TICKS(xms))
 
 extern int PCBver;       // checked PCB version 05, 06
 extern float mot_cmd;    // -100 <> +100%

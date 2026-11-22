@@ -16,7 +16,7 @@ extern float *pyaw_coeff;
 
 esp_err_t IMU_init();
 extern void (*IMU_sleep)(); // change functions for PCB version
-extern void (*IMU_startRead)();
+// extern void (*IMU_startRead)();
 extern void (*IMU_getData)();
 extern uint32_t sv_freq; // [Hz] Servo control calculation period = Servo signal frame period
 

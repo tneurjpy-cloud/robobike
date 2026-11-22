@@ -224,10 +224,11 @@ static void cmdProcTask(void *pvParameters)
                 set_led_brightness(LEDHIGH);
                 set_ex1_angle((float)((STD_STD_NUT + saved.ang_std_nut) + saved.ang_std_nut * 3) / 4.0f, 0.1f);
                 wait_ex1_angle();
-                set_str_cmd(-10.0f, 0.0f); // cancel leaning to the left
+                set_str_cmd(-10.0f, 0.1f); // cancel leaning to the left
                 set_ex1_angle(saved.ang_std_nut, 0.02f);
                 wait_ex1_angle();
-                set_mot_duty(saved.mot_spd, 50.f);
+                wait_str_angle();
+                set_mot_duty(saved.mot_spd, 0.0f);
                 set_str_cmd(0.0f, 0.0f);
                 auto_enable();
                 set_ex1_angle(STD_RUN, 1.f);
@@ -246,15 +247,15 @@ static void cmdProcTask(void *pvParameters)
                 {
                     set_str_cmd(0.0f, 60.0f / (float)sv_freq);
                     wait_str_angle();
-                    waitTaskms(100);
+                    vTaskDelayms(100);
                 }
                 set_str_cmd(-STR_STOP, 1.0f);                         // Turn left.
                 set_ex1_angle(saved.ang_std_nut + STD_STD_NUT, 0.0f); // Deploy the stand first.
-                waitTaskms(300);
+                vTaskDelayms(300);
                 auto_disable();
                 set_str_cmd(STR_STOP, 1.5f);
                 set_mot_duty(0.0f, 1.0f);
-                waitTaskms(400);
+                vTaskDelayms(400);
                 set_led_brightness(LEDLOW);
             }
             else
@@ -266,7 +267,7 @@ static void cmdProcTask(void *pvParameters)
 
             if (s)
             {
-                waitTaskms(50);
+                vTaskDelayms(50);
                 savenvs();
             }
             break;
@@ -286,14 +287,14 @@ static void cmdProcTask(void *pvParameters)
             while (ex1_out > ex1_cmd)
             {
                 ESP_LOGI(TAG, "az=%f", LATERAL_G);
-                waitTaskms(20);
+                vTaskDelayms(20);
                 if (ex1_out <= ex1_cmd)
                 {
                     break;
                 }
                 else if (LATERAL_G <= 0.5f)
                 {
-                    waitTaskms(40);
+                    vTaskDelayms(40);
                     if (LATERAL_G <= 0.5f)
                     {
                         break;

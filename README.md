@@ -81,18 +81,20 @@ Please install the ESP-IDF extension in VS-Code before building this project.
 * Change Log  
 ```text
 Date        CODE    DATA    Description
-------------------------------------------------------------------------------------------------
-2026.11.10  1044       6    Chg: Fix the drift on starting, Speed-adaptive gain
-2026.11.04  1043       6    Add: Check PCBA ver 06, use SPI
-2026.09.27  1042       6    Add: Test mode on every reset
-2026.09.13  1041       6    Dbg: Fix mobile file selection issue on OTA
-2026.09.11  1040       6    Dbg: Stop servo PWM during OTA
-2026.09.10  1038       6    Dbg: Accept OTA by smartphone
-2026.09.02  1037       6    Chg: Captive portal handler(for iPhone)
-2026.08.28  1036       6    Chg: Sleep time, minor changes for auto circling mode
-2026.07.05  1033       4    Add: Data monitor and its related files.
-2026.06.05  1032       4    Dbg: LED control configTICK_RATE_HZ:100
-2026.05.26  1031       4    Chg: Servo PWM Rising Times. Lo-pass filter T
+------------------------------------------------------------------------------------------
+2026.11.22  1045    6       Chg: Servo break-in, expanded travel range >> +-700us
+2026.11.15  1044    6       Add: Inspection mode for servo importing
+2026.11.10  1044    6       Chg: Fix the drift on starting, Speed-adaptive gain
+2026.11.04  1043    6       Add: Check PCBA ver 06, use SPI
+2026.09.27  1042    6       Add: Test mode on every reset
+2026.09.13  1041    6       Dbg: Fix mobile file selection issue on OTA
+2026.09.11  1040    6       Dbg: Stop servo PWM during OTA
+2026.09.10  1038    6       Dbg: Accept OTA by smartphone
+2026.09.02  1037    6       Chg: Captive portal handler(for iPhone)
+2026.08.28  1036    6       Chg: Sleep time, minor changes for auto circling mode
+2026.07.05  1033    4       Add: Data monitor and its related files.
+2026.06.05  1032    4       Dbg: LED control configTICK_RATE_HZ:100
+2026.05.26  1031    4       Chg: Servo PWM Rising Times. Lo-pass filter T
 2026.05.19  1030    1022    Chg: Axis polarity inversion / No use GPIO Int. for Task
                             Dbg: Monitor.html  
 2026.05.06  1029    1022    Chg: 3ms 1-shot soft timer -> 4ms espTimer / STR cmd Polarity +: left

@@ -13,13 +13,13 @@ void check_sleep_indicator(void)
 
     if (cause != ESP_SLEEP_WAKEUP_ALL)
     { // 450ms to do reset to shutdown
-        gpio_reset_pin(LED_GPIO);
-        gpio_set_direction(LED_GPIO, GPIO_MODE_OUTPUT);
+        gpio_reset_pin(GPIO_LED);
+        gpio_set_direction(GPIO_LED, GPIO_MODE_OUTPUT);
 
         // Flash the LED briefly (30 ms).
-        gpio_set_level(LED_GPIO, 1);
+        gpio_set_level(GPIO_LED, 1);
         vTaskDelay(pdMS_TO_TICKS(30));
-        gpio_set_level(LED_GPIO, 0);
+        gpio_set_level(GPIO_LED, 0);
 
         // Set the timer again and return to deep sleep.
         esp_sleep_enable_timer_wakeup(SLEEPINTERVAL * 1000ULL); // usec
@@ -27,8 +27,48 @@ void check_sleep_indicator(void)
     }
 }
 
+// servo inspection Incoming Quality Control
+static void servoIncomingCheck()
+{
+    if (gpio_get_level(GPIO_ISPCT) == 1)
+    {
+        ESP_LOGI(TAG, "Servo Incoming Quality Control");
+        set_mot_duty(0.0f, 0.0f);
+        set_str_cmd(0.0f, 0.0f);
+        set_ex1_angle(STD_RUN, 0.0f);
+        waitms(1000);
+
+        for (;;)
+        {
+            if (gpio_get_level(GPIO_ISPCT) == 1)
+            {                          // Break-in mode
+                if (millis() > 60000u) // 1 minute
+                {
+                    return;
+                }
+                set_mot_duty((float)STRMAX, 0.0f);
+                set_str_cmd((float)STRMAX, 0.0f);
+                set_ex1_angle((float)STRMAX, 0.0f);
+                waitms(300);
+
+                set_mot_duty((float)(-STRMAX), 0.0f);
+                set_str_cmd((float)(-STRMAX), 0.0f);
+                set_ex1_angle((float)(-STRMAX), 0.0f);
+                waitms(300);
+            }
+            else
+            {                                         // nutral,max,min mode
+                set_mot_duty((float)(-STRMAX), 0.0f); // min
+                set_str_cmd((float)(STRMAX), 0.0f);   // max
+                set_ex1_angle(0.0f, 0.0f);            // nut
+                waitms(300);
+            }
+        }
+    }
+}
+
 // servo test
-static void deviceCheck(void)
+static void deviceCheck()
 {
     // str
     set_str_cmd(15.0f, 0.0f);
@@ -59,6 +99,11 @@ void app_main(void)
     ESP_LOGI(TAG, "Start ROBOBIKE system");
     chk_PCBver();
     userdeviceinit();
+    printf("PCB version: %d\n", PCBver);
+    printf("PROGVER=%d DATAVER=%u SYSID=%s\n", PROGVER, DATAVER, SysID());
+    printf("IMU gx=%f gy=%f gz=%f\n", acc.gx, acc.gy, acc.gz);
+    ESP_LOGI(TAG, "OpTime=%lus\n", saved.op_time_s);
+
     if (IMU_init() != ESP_OK)
     {
         ESP_LOGE(TAG, "Failed to initialize IMU");
@@ -72,14 +117,11 @@ void app_main(void)
     }
 
     servo_init();
-    webserver_start();
-
+    servoIncomingCheck();
     deviceCheck();
 
-    printf("PCB version: %d\n", PCBver);
-    printf("PROGVER=%d DATAVER=%u SYSID=%s\n", PROGVER, DATAVER, SysID());
-    printf("IMU gx=%f gy=%f gz=%f\n", acc.gx, acc.gy, acc.gz);
-    ESP_LOGI(TAG, "OpTime=%lus\n", saved.op_time_s);
+    webserver_start();
+
     showTasks();
 
     lastdone = millis();
@@ -89,8 +131,6 @@ void app_main(void)
 
         if (auto_en && (str_out >= (STRMAX - 2) || str_out <= -(STRMAX - 2)))
         { // Collision check
-            extern uint32_t duty_str_prev;
-            ESP_LOGI(TAG, "Str duty_s1=%lu", duty_str_prev);
             if (maxcount >= 5)
             {
                 auto_disable();

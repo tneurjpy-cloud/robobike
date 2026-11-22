@@ -6,8 +6,7 @@
     "board/esp32c3-builtin.cfg"
   ],
   "idf.customExtraVars": {
-    "IDF_TARGET": "esp32c3",
-    "OPENOCD_USB_ADAPTER_LOCATION": "2-1"
+    "IDF_TARGET": "esp32c3"
   },
   "clangd.path": "C:\\Espressif\\tools\\esp-clang\\esp-20.1.1_20250829\\esp-clang\\bin\\clangd.exe",
   "clangd.arguments": [
