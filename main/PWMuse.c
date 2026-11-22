@@ -108,7 +108,7 @@ static volatile uint32_t servo_duty[3][3] = {
 static gptimer_alarm_config_t first_alarm;
 uint32_t PWM_pause, FSync_d_nominal;
 #define STG_INTRVL 800
-#define FIRSTDELAY_V5 200
+#define FIRSTDELAY_V5 100
 #define FIRSTDELAY_V6 450
 #define PWM_PAUSE_US (IMU_ODR_TERM * 7 - (STG_INTRVL * 5)) // 4375-4000=375us
 #define SEQ_DUTY0 (-1)
