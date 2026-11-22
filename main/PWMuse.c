@@ -1,36 +1,71 @@
 /******************************************************************************
     PWMuse.c    2026.11.22  ROBOBIKEJP.COM  JAPAN
 
+**** for V6 PCBA ****
     == : H level, task exec
     __ : L level or stop, task sleep
     -- : TIMER count up, PWM pause
     +  : start, resume
-    |  : fire interrupt, pause
+    |  : fire interrupt
 
 LEDC_CHANNEL_1, 0, 2 --> GPIO_STR, DRV, EX1 (variable duty from 0% to 100%)
-strsv(FSYNC) s0        s1            s2           s3          s4  pause
-____+============+=============+=======_____+____________+_________--+__+====
-         800us        800us         800us        800us      800+375us
-sync_timer(gptimer)
-sync_step   cb0           cb1           cb2          cb3          cb4
-____+-------|-------------|-------------|------------|------------|_____+----
-    0      500us        1300us        2100us       2900us       3700us
-    FIRSTDELAY STGINTRVL     STGINTRVL    STGINTRVL     STGINTRVL
-CtrlTask ____+==|____________________________________________________________
+PWMstr(FSYNC) s0           s1            s2           s3          s4  pause
+    ____+============+=============+=======_____+____________+_________--+__+====
+             800us        800us         800us        800us      800+375us
+sync_timer
+ sync_step     cb0           cb1           cb2          cb3          cb4
+    ____+-------|-------------|-------------|------------|------------|_____+----
+        0      450us        1300us        2100us       2900us       3700us
+   FIRSTDELAY STGINTRVL     STGINTRVL     STGINTRVL     STGINTRVL
+CtrlTask ________+===____________________________________________________________
 
-* GPIO_STR-->FSYNC external edge input to IMU
+* GPIO_STR=FSYNC external edge input to IMU
 
 ******************************************************************************/
 #include "project.h"
 
 static const char TAG[] = "PWMuse";
 
+typedef enum // servo sync timer callback step
+{
+    cb0 = 0,
+    cb1,
+    cb2,
+    cb3,
+    cb4
+} TSyncCBStep;
+
+uint32_t sv_freq; // [Hz] Servo control calculation period
+float sv_term;    // sec
+static volatile TSyncCBStep sync_step = cb0;
+static gptimer_handle_t sync_timer; // gpTimer for synchronization
+static TaskHandle_t xControlTaskHandle;
+
+float servo_pulse_us[3]; // 800-2200us [mot, str, ex1];
+static volatile uint32_t servo_duty[3][3] = {
+    {PWM_DUTY_100, 0, 0},
+    {PWM_DUTY_100, 0, 0},
+    {PWM_DUTY_100, 0, 0},
+}; // [mot, str, ex1][] = 4096, 0-4096, 0-3072
+
+/////////////////////////////////////////////////////////////////////////////
+// gptimer interrupt handler 1000us interval state machine.
+// If stopServo is true, the servo output will be lowered and the timer will continue to run.
+/////////////////////////////////////////////////////////////////////////////
+static gptimer_alarm_config_t first_alarm;
+uint32_t PWM_pause, FSync_d_nominal;
+#define STG_INTRVL 800
+#define FIRSTDELAY_V5 100
+#define FIRSTDELAY_V6 450
+#define PWM_PAUSE_US (IMU_ODR_TERM * 7 - (STG_INTRVL * 5)) // 4375-4000=375us
+#define SEQ_Lo (-1)
+
 // servo signals 1cycle for 4 stages (s0-s3) 1000us each
 const ledc_timer_config_t servo_PWM_timer = {
     .speed_mode = LED_MODE,
     .duty_resolution = LEDC_TIMER_12_BIT, // 4096 steps for 100% duty
     .timer_num = LEDC_TIMER_1,
-    .freq_hz = 1250, // 1250 Hz (800 us per stage)
+    .freq_hz = (1000000ul / STG_INTRVL), // 1250 Hz (800 us per stage)
     .clk_cfg = LEDC_AUTO_CLK};
 
 const ledc_channel_config_t svch_mot = {
@@ -39,7 +74,7 @@ const ledc_channel_config_t svch_mot = {
     .channel = LEDC_CHANNEL_0,
     .intr_type = LEDC_INTR_DISABLE,
     .gpio_num = GPIO_DRV,
-    .duty = PWM_DUTY_100, // Initial s0 duty is 100% (starts high).
+    .duty = PWM_DUTY_0, // Initial s0 duty is 0%
     .hpoint = 0};
 
 const ledc_channel_config_t svch_str = {
@@ -79,46 +114,11 @@ const ledc_channel_config_t ledc_channel = {
     .duty = 0, // Initial brightness
     .hpoint = 0};
 
-typedef enum // servo sync timer callback step
-{
-    cb0 = 0,
-    cb1,
-    cb2,
-    cb3,
-    cb4
-} TSyncCBStep;
-
-uint32_t sv_freq; // [Hz] Servo control calculation period
-float sv_term;    // sec
-static volatile TSyncCBStep sync_step = cb0;
-static gptimer_handle_t sync_timer; // gpTimer for synchronization
-static TaskHandle_t xControlTaskHandle;
-
-float servo_pulse_us[3]; // 800-2200us [mot, str, ex1];
-static volatile uint32_t servo_duty[3][3] = {
-    {PWM_DUTY_100, 0, 0},
-    {PWM_DUTY_100, 0, 0},
-    {PWM_DUTY_100, 0, 0},
-}; // [mot, str, ex1][] = 4096, 0-4096, 0-3072
-
-/////////////////////////////////////////////////////////////////////////////
-// gptimer interrupt handler 1000us interval state machine.
-// If stopServo is true, the servo output will be lowered and the timer will continue to run.
-/////////////////////////////////////////////////////////////////////////////
-static gptimer_alarm_config_t first_alarm;
-uint32_t PWM_pause, FSync_d_nominal;
-#define STG_INTRVL 800
-#define FIRSTDELAY_V5 100
-#define FIRSTDELAY_V6 450
-#define PWM_PAUSE_US (IMU_ODR_TERM * 7 - (STG_INTRVL * 5)) // 4375-4000=375us
-#define SEQ_DUTY0 (-1)
-
-// サーボ指令値をバッファにコピー
+// copy the servo command value to the buffer
 static void setup_sv_duty(int ch)
 {
-    uint32_t duty1 =
-        (uint32_t)(servo_pulse_us[ch] - (float)STG_INTRVL) //
-        * ((float)PWM_DUTY_100 / (float)STG_INTRVL);
+    uint32_t duty1 = (uint32_t)((servo_pulse_us[ch] - (float)STG_INTRVL) //
+                                * ((float)PWM_DUTY_100 / (float)STG_INTRVL));
     if (duty1 <= PWM_DUTY_100)
     {
         servo_duty[ch][1] = duty1;
@@ -131,12 +131,12 @@ static void setup_sv_duty(int ch)
     }
 }
 
-// バッファの値をPWMレジスタにセット
+// write the register of PWM driver
 static void registerNextPWMduty(int ch, int seq)
 {
     ledc_channel_t lch = servoList[ch];
 
-    if (seq <= SEQ_DUTY0)
+    if (seq <= SEQ_Lo)
     {
         ledc_set_duty(LED_MODE, lch, PWM_DUTY_0);
     }
@@ -147,7 +147,7 @@ static void registerNextPWMduty(int ch, int seq)
     ledc_update_duty(LED_MODE, lch);
 }
 
-// バッファにコピーとレジスタセットを同時に行う
+// copy the buffer and set the PWM register simultaneously
 void servo_pulse_setup(int ch, int seq)
 {
     setup_sv_duty(ch);
@@ -165,8 +165,8 @@ static bool IRAM_ATTR sync_timer_isr_cb(
     switch (sync_step)
     {
     case cb0:
-        vTaskNotifyGiveFromISR(xControlTaskHandle, &xHigherPriorityTaskWoken);
         // str. servo update will be done in the ControlTask. Only notify the task here.
+        vTaskNotifyGiveFromISR(xControlTaskHandle, &xHigherPriorityTaskWoken);
         registerNextPWMduty(SV_CH_MOT, 0);
         registerNextPWMduty(SV_CH_EX1, 0);
 
@@ -187,7 +187,7 @@ static bool IRAM_ATTR sync_timer_isr_cb(
         break;
 
     case cb2:
-        registerNextPWMduty(SV_CH_STR, SEQ_DUTY0);
+        registerNextPWMduty(SV_CH_STR, SEQ_Lo);
         registerNextPWMduty(SV_CH_MOT, 2);
         registerNextPWMduty(SV_CH_EX1, 2);
 
@@ -197,8 +197,8 @@ static bool IRAM_ATTR sync_timer_isr_cb(
         break;
 
     case cb3: // Outputs are all L in this stage
-        registerNextPWMduty(SV_CH_MOT, SEQ_DUTY0);
-        registerNextPWMduty(SV_CH_EX1, SEQ_DUTY0);
+        registerNextPWMduty(SV_CH_MOT, SEQ_Lo);
+        registerNextPWMduty(SV_CH_EX1, SEQ_Lo);
 
         next_alarm.alarm_count = first_alarm.alarm_count + STG_INTRVL * 4;
         gptimer_set_alarm_action(timer, &next_alarm);
@@ -210,7 +210,7 @@ static bool IRAM_ATTR sync_timer_isr_cb(
         sync_step = cb0;
         gptimer_stop(timer); // Stop the timer and wait for an external interrupt.
 
-        //// PLL synchronise to IMU ODR
+        // PLL synchronise to IMU ODR
         extern volatile uint16_t fsync_time_delta;
         if (PCBver <= 5)
         {
@@ -245,7 +245,7 @@ static bool IRAM_ATTR sync_timer_isr_cb(
     return res;
 }
 
-// PulseIn: Servo signal detection ISR; detect the GPIO_STR rising edge at the start of s0.
+// PulseIn: Detect the GPIO_STR rising edge at the start of s0.
 static void IRAM_ATTR gpio_PulseIn_isr_handler(void *arg)
 {
     // Respond only while waiting for an external interrupt.
