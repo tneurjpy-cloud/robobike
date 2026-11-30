@@ -82,6 +82,7 @@ Please install the ESP-IDF extension in VS-Code before building this project.
 ```text
 Date        CODE    DATA    Description
 ------------------------------------------------------------------------------------------
+2026.11.30  1046    6       Chg: Adjustable feedback gain tuning
 2026.11.22  1045    6       Chg: Servo break-in, expanded travel range >> +-700us
 2026.11.15  1044    6       Add: Inspection mode for servo importing
 2026.11.10  1044    6       Chg: Fix the drift on starting, Speed-adaptive gain

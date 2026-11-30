@@ -41,12 +41,14 @@ char *get_edit_data()
         "STR_CMD_RATE",  // 13
         "STR_CMD_SPD",   // 14
         "AUTO_CIRC_GAIN",// 15
-        "DOSWEEP"        // 16
+        "DOSWEEP",       // 16
+        "SPD_ADJ_GAIN0"  // 17
     ];
     */
+
     int len =
         snprintf(rescsv, sizeof(rescsv),
-                 "b,%d,%d,%s,%d,%d,%.3f,%.3f,%.3f,%d,%d,%.3f,%d,%.3f,%d,%.3f,%d",
+                 "b,%d,%d,%s,%d,%d,%.3f,%.3f,%.3f,%d,%d,%.3f,%d,%.3f,%d,%.3f,%d,%.3f\n",
                  PROGVER,
                  DATAVER,
                  "OK",
@@ -62,7 +64,9 @@ char *get_edit_data()
                  str_cmd_rate,
                  saved.str_cmd_speed,
                  saved.auto_circ_gain,
-                 doSweep);
+                 doSweep,
+                 saved.spd_adj_gain0
+                );
 
     if (len >= sizeof(rescsv))
     {
@@ -550,6 +554,22 @@ esp_err_t put_command(control_msg_t *msg)
         saved.auto_circ_gain -= 0.01f;
         if (saved.auto_circ_gain < 0.0f)
             saved.auto_circ_gain = 0.0f;
+        break;
+
+    case bt_Spd_Adj_Gain0_UP:
+        set_mot_duty(0.0f, 0.0f);
+        saved.spd_adj_gain0 += 0.01f;
+        if (saved.spd_adj_gain0 > 3.0f)
+            saved.spd_adj_gain0 = 3.0f;
+        else if (saved.spd_adj_gain0 < 1.0f)
+            saved.spd_adj_gain0 = 1.0f;
+        break;  
+    
+    case bt_Spd_Adj_Gain0_DN:
+        set_mot_duty(0.0f, 0.0f);
+        saved.spd_adj_gain0 -= 0.01f;
+        if (saved.spd_adj_gain0 < 1.0f)
+            saved.spd_adj_gain0 = 1.0f;
         break;
 
     case bt_Ld_Default:

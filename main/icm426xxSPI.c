@@ -227,7 +227,7 @@ esp_err_t icm426xx_init_SPI()
 
     // Enable command_bits = 8 to use the .cmd phase.
     const spi_device_interface_config_t dev_cfg = {
-        .clock_speed_hz = 10 * 1000 * 1000,
+        .clock_speed_hz = 10 * 1000 * 1000, // = 10MHz
         .mode = 0,
         .spics_io_num = PIN_CS,
         .queue_size = 7,

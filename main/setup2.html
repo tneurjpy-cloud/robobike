@@ -121,6 +121,18 @@
         </div>
     </div>
 
+    <!-- spd adj gain0 -->
+    <div>
+        <div style="font-size: 16px; text-align: center; font-weight: bold;">
+            <span style="color:  teal;">SPD ADJ GAIN0</span>
+            <span id="spd_adj_gain0">---</span>
+        </div>
+        <div class="button-container">
+            <button class="btn-left" onclick="sendCommand('bt_Spd_Adj_Gain0_UP')">↑</button>
+            <button class="btn-right" onclick="sendCommand('bt_Spd_Adj_Gain0_DN')">↓</button>
+        </div>
+    </div>
+
     <!-- SERVO TEST -->
     <div>
         <div style="font-size: 16px; text-align: center; font-weight: bold;">
@@ -195,9 +207,10 @@
             'bt_str_turnUp', 'bt_str_turnDn', 'bt_strcmd_Up', 'bt_strcmd_Dn',
             'IR_ON', 'IR_OFF', 'bt_yaw_coeffUp', 'bt_yaw_coeffDn',
             'bt_sweepON', 'bt_sweepOFF',
+            'bt_autoCirc_Up', 'bt_autoCirc_Dn',
+            'bt_Spd_Adj_Gain0_UP', 'bt_Spd_Adj_Gain0_DN',
             'bt_Ld_Default'
         ];
-
         const CMD_ID = { unknown: 0 };
         COMMAND_NAMES.forEach((name, index) => {
             CMD_ID[name] = index + 1;
@@ -220,7 +233,8 @@
             "STR_CMD_RATE",  // 13
             "STR_CMD_SPD",   // 14
             "AUTO_CIRC_GAIN",// 15
-            "DOSWEEP"        // 16
+            "DOSWEEP",       // 16
+            "SPD_ADJ_GAIN0"  // 17
         ];
 
         const CSV_IDX = Object.fromEntries(CSV_KEYS.map((key, index) => [key, index]));
@@ -252,6 +266,9 @@
 
             if (document.getElementById('auto_circ_gain'))
                 document.getElementById('auto_circ_gain').innerText = Number(data[CSV_IDX.AUTO_CIRC_GAIN]).toFixed(2);
+
+            if (document.getElementById('spd_adj_gain0'))
+                document.getElementById('spd_adj_gain0').innerText = Number(data[CSV_IDX.SPD_ADJ_GAIN0]).toFixed(2);
 
             if (document.getElementById('ir_checkbox'))
                 document.getElementById('ir_checkbox').checked = parseInt(data[CSV_IDX.AUTO_CIRCLING]) === 1;
@@ -330,6 +347,8 @@
             setupHoldButton(document.querySelector("button[onclick=\"sendCommand('bt_strcmd_Dn')\"]"), "bt_strcmd_Dn");
             setupHoldButton(document.querySelector("button[onclick=\"sendCommand('bt_autoCirc_Up')\"]"), "bt_autoCirc_Up");
             setupHoldButton(document.querySelector("button[onclick=\"sendCommand('bt_autoCirc_Dn')\"]"), "bt_autoCirc_Dn");
+            setupHoldButton(document.querySelector("button[onclick=\"sendCommand('bt_Spd_Adj_Gain0_UP')\"]"), "bt_Spd_Adj_Gain0_UP");
+            setupHoldButton(document.querySelector("button[onclick=\"sendCommand('bt_Spd_Adj_Gain0_DN')\"]"), "bt_Spd_Adj_Gain0_DN");
         });
     </script>
 </body>

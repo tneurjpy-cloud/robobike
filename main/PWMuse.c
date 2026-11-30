@@ -17,7 +17,8 @@ sync_timer
     ____+-------|-------------|-------------|------------|------------|_____+----
         0      450us        1300us        2100us       2900us       3700us
    FIRSTDELAY STGINTRVL     STGINTRVL     STGINTRVL     STGINTRVL
-CtrlTask ________+===____________________________________________________________
+CtrlTask
+    _____________+===____________________________________________________________
 
 * GPIO_STR=FSYNC external edge input to IMU
 
@@ -39,7 +40,7 @@ uint32_t sv_freq; // [Hz] Servo control calculation period
 float sv_term;    // sec
 static volatile TSyncCBStep sync_step = cb0;
 static gptimer_handle_t sync_timer; // gpTimer for synchronization
-static TaskHandle_t xControlTaskHandle;
+TaskHandle_t xControlTaskHandle;
 
 float servo_pulse_us[3]; // 800-2200us [mot, str, ex1];
 static volatile uint32_t servo_duty[3][3] = {
@@ -205,7 +206,7 @@ static bool IRAM_ATTR sync_timer_isr_cb(
         sync_step++;
         break;
 
-    case cb4: // Only for PCB ver >= 6 dummy
+    case cb4: // for PCB ver <= 5, the FSYNC is not connected.
         registerNextPWMduty(SV_CH_STR, 0);
         sync_step = cb0;
         gptimer_stop(timer); // Stop the timer and wait for an external interrupt.
@@ -214,7 +215,7 @@ static bool IRAM_ATTR sync_timer_isr_cb(
         extern volatile uint16_t fsync_time_delta;
         if (PCBver <= 5)
         {
-            PWM_pause = PWM_PAUSE_US;
+            PWM_pause = PWM_PAUSE_US; // Fixed delay
         }
         else if (fsync_time_delta < first_alarm.alarm_count - 5)
         {
@@ -262,10 +263,6 @@ static void IRAM_ATTR gpio_PulseIn_isr_handler(void *arg)
 void servo_PWM_init()
 {
     gptimer_event_callbacks_t cbs;
-    extern void ControlTask(void *pvParameters); // wakeup in every cb0 4375us interval
-
-    // Create control calculation task
-    xTaskCreate(ControlTask, "ControlTask", 2048, NULL, configMAX_PRIORITIES - 1, &xControlTaskHandle);
 
     // PCB version check
     if (PCBver <= 5)

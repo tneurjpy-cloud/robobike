@@ -47,7 +47,8 @@ const TSave savedefault = {
     .str_turn = 40,                                        // (int) str_turn deg
     .str_cmd_speed = 30,                                   // (int) str_cmd_speed deg/sec
     .autoCircling = false,                                 // (bool) autoCircling
-    .auto_circ_gain = 0.75f                                // (float) autoCirclingGain
+    .auto_circ_gain = 0.75f,                               // (float) autoCirclingGain
+    .spd_adj_gain0 = 1.65f,                                // (float) auto adjust gain @ slow point
 };
 
 // Buffer the duty for std (ex1), calculated by the task.
@@ -335,19 +336,25 @@ void wait_str_angle()
 ////////////////////////////////////////////////////////////////////////////////////
 /*
   multiple for gain_roll_using
-    | *      *          1.75
+    |       *           1.65
     |               *   1.0
     |
     0-------20------50--speed
 */
 static const float spd_g_tbl_x[] =
     {20.0f, 50.0f};
-static const float spd_g_tbl_y[] =
-    {1.75f, 1.0f};
+static const float spd_adj_gain0_nominal = 1.65f;
+static float spd_g_tbl_y[] =
+    {1.65f, 1.0f};
 
 //// call in WEB service context
 void rollgain_setup()
 {
+    if (saved.spd_adj_gain0 == 0.0f)
+    {
+        saved.spd_adj_gain0 = spd_adj_gain0_nominal;
+    }
+    spd_g_tbl_y[0] = saved.spd_adj_gain0;
     gain_roll_using = saved.gain_w_roll *
                       finterp(saved.mot_spd, spd_g_tbl_x, spd_g_tbl_y,
                               sizeof(spd_g_tbl_y) / sizeof(spd_g_tbl_y[0]));
@@ -398,9 +405,7 @@ void ControlTask(void *pvParameters)
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY); // wait for servo pulse timing
 
         gpio_set_level(GPIO_IR_LED, 1); // IR LED ON
-
-        gyroServiceLoop(); // Read the IMU as early as possible; latch newer data if available in time.
-
+        gyroServiceLoop();              // Read the IMU as early as possible; latch newer data if available in time.
         do_str_cmd_calc();              // auto circling calc
         gpio_set_level(GPIO_IR_LED, 0); // IR LED OFF
 
@@ -414,7 +419,11 @@ void ControlTask(void *pvParameters)
 void servo_init()
 {
     extern void servo_PWM_init();
+    extern TaskHandle_t xControlTaskHandle;
 
     pyaw_coeff = &saved.yaw_coeff;
+    // Create control calculation task
+    xTaskCreate(ControlTask, "ControlTask", 2048, NULL, configMAX_PRIORITIES - 1,
+                &xControlTaskHandle);
     servo_PWM_init();
 }

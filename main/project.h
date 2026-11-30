@@ -1,12 +1,12 @@
 /*////////////////////////////////////////////////////////////////////////////////
 project.h        ROBOBIKE project
 
-Copyright 2026.11.22  ROBOBIKEJP M.Tanaami
+Copyright 2026.11.30  ROBOBIKEJP M.Tanaami
 ////////////////////////////////////////////////////////////////////////////////*/
 
 #pragma once
 
-#define PROGVER 1045 // version for program
+#define PROGVER 1046 // version for program
 #define DATAVER 6    // version for saved data in NVS
 
 #include <stdint.h>
@@ -118,6 +118,7 @@ typedef struct
             int str_cmd_speed;    // steering command changeing speed deg/sec
             bool autoCircling;    // auto circling mode
             float auto_circ_gain; // auto circling Gain(0.0-1.0)
+            float spd_adj_gain0;  // auto adjust gain @ slow point
         };
         uint8_t payloadArea[256 - sizeof(uint32_t)]; //
     };
@@ -244,6 +245,8 @@ extern const ledc_channel_config_t ledc_channel;
     V(bt_sweepOFF)      \
     V(bt_autoCirc_Up)   \
     V(bt_autoCirc_Dn)   \
+    V(bt_Spd_Adj_Gain0_UP) \
+    V(bt_Spd_Adj_Gain0_DN) \
     V(bt_Ld_Default)
 
 typedef enum
