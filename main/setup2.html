@@ -133,6 +133,18 @@
         </div>
     </div>
 
+    <!-- WiFi channel -->
+    <div>
+        <div style="font-size: 16px; text-align: center; font-weight: bold;">
+            <span style="color:  teal;">WIFI CHANNEL</span>
+            <span id="wifi_ch">---</span>
+        </div>
+        <div class="button-container">
+            <button class="btn-left" onclick="sendCommand('bt_WiFi_Ch_Up')">↑</button>
+            <button class="btn-right" onclick="sendCommand('bt_WiFi_Ch_Dn')">↓</button>
+        </div>
+    </div>
+
     <!-- SERVO TEST -->
     <div>
         <div style="font-size: 16px; text-align: center; font-weight: bold;">
@@ -209,6 +221,7 @@
             'bt_sweepON', 'bt_sweepOFF',
             'bt_autoCirc_Up', 'bt_autoCirc_Dn',
             'bt_Spd_Adj_Gain0_UP', 'bt_Spd_Adj_Gain0_DN',
+            'bt_WiFi_Ch_Up', 'bt_WiFi_Ch_Dn',
             'bt_Ld_Default'
         ];
         const CMD_ID = { unknown: 0 };
@@ -234,7 +247,8 @@
             "STR_CMD_SPD",   // 14
             "AUTO_CIRC_GAIN",// 15
             "DOSWEEP",       // 16
-            "SPD_ADJ_GAIN0"  // 17
+            "SPD_ADJ_GAIN0", // 17
+            "WIFI_CH"        // 18
         ];
 
         const CSV_IDX = Object.fromEntries(CSV_KEYS.map((key, index) => [key, index]));
@@ -269,6 +283,11 @@
 
             if (document.getElementById('spd_adj_gain0'))
                 document.getElementById('spd_adj_gain0').innerText = Number(data[CSV_IDX.SPD_ADJ_GAIN0]).toFixed(2);
+
+            if (document.getElementById('wifi_ch')) {
+                const channel = parseInt(data[CSV_IDX.WIFI_CH]);
+                document.getElementById('wifi_ch').innerText = channel === 0 ? 'AUTO' : String(channel);
+            }
 
             if (document.getElementById('ir_checkbox'))
                 document.getElementById('ir_checkbox').checked = parseInt(data[CSV_IDX.AUTO_CIRCLING]) === 1;
@@ -349,6 +368,8 @@
             setupHoldButton(document.querySelector("button[onclick=\"sendCommand('bt_autoCirc_Dn')\"]"), "bt_autoCirc_Dn");
             setupHoldButton(document.querySelector("button[onclick=\"sendCommand('bt_Spd_Adj_Gain0_UP')\"]"), "bt_Spd_Adj_Gain0_UP");
             setupHoldButton(document.querySelector("button[onclick=\"sendCommand('bt_Spd_Adj_Gain0_DN')\"]"), "bt_Spd_Adj_Gain0_DN");
+            setupHoldButton(document.querySelector("button[onclick=\"sendCommand('bt_WiFi_Ch_Up')\"]"), "bt_WiFi_Ch_Up");
+            setupHoldButton(document.querySelector("button[onclick=\"sendCommand('bt_WiFi_Ch_Dn')\"]"), "bt_WiFi_Ch_Dn");
         });
     </script>
 </body>

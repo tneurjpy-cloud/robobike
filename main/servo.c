@@ -35,7 +35,7 @@ const TSave savedefault = {
     .isChecked = false,                                    // isChecked
     .gain_str = 0.030f,                                    // gain_str;
     .gain_str_diff = 0.030f,                               // gain_str_diff
-    .gain_w_roll = 14.0f,                                  // gain_w_roll;
+    .gain_w_roll = 12.0f,                                  // gain_w_roll;
     .acc_offset = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},    // acc_offset
     .acc_dir = {0.0f, 0.0f, 0.0f, 0.0175f, 0.9996f, 0.0f}, // acc_dir
     .str_diff_alph = 0.040f,                               // str_diff_alph
@@ -45,7 +45,7 @@ const TSave savedefault = {
     .run_coeff = 0.0f,                                     // run-speed feedback coefficient
     .yaw_coeff = 0.010f,                                   // yaw‑rate feedback coefficient
     .str_turn = 40,                                        // (int) str_turn deg
-    .str_cmd_speed = 30,                                   // (int) str_cmd_speed deg/sec
+    .str_cmd_speed = 25,                                   // (int) str_cmd_speed deg/sec
     .autoCircling = false,                                 // (bool) autoCircling
     .auto_circ_gain = 0.75f,                               // (float) autoCirclingGain
     .spd_adj_gain0 = 1.65f,                                // (float) auto adjust gain @ slow point
@@ -283,6 +283,8 @@ void set_str_cmd(float angle, float step)
     str_cmd0 = angle;
 }
 
+#define MINSPD (-MOT_SPEED_BACK)
+#define SPDRANGE (1.0f/(float)(MOTMAX - MINSPD));
 static void str_easing()
 {
     extern volatile TRunState runState;
@@ -293,18 +295,24 @@ static void str_easing()
         str_target = str_cmd1;
         break;
     default:
+        float stp = 1.0f;
+        if (mot_out >= MINSPD)
+        {
+            stp += (mot_out - (float)MINSPD) * SPDRANGE;
+        }
+        stp *= str_step;
         str_cmd1 = str_cmd0;
         if (str_step == 0.f)
         {
             str_target = str_cmd1;
         }
-        else if (str_cmd1 - str_target > str_step)
+        else if (str_cmd1 - str_target > stp)
         {
-            str_target += str_step;
+            str_target += stp;
         }
-        else if (str_cmd1 - str_target < -str_step)
+        else if (str_cmd1 - str_target < -stp)
         {
-            str_target -= str_step;
+            str_target -= stp;
         }
         else
         {

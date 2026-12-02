@@ -6,7 +6,7 @@ Copyright 2026.11.30  ROBOBIKEJP M.Tanaami
 
 #pragma once
 
-#define PROGVER 1046 // version for program
+#define PROGVER 1047 // version for program
 #define DATAVER 6    // version for saved data in NVS
 
 #include <stdint.h>
@@ -49,6 +49,7 @@ Copyright 2026.11.30  ROBOBIKEJP M.Tanaami
 #include "IMU.h"
 
 #define ESP_WIFI_PASS ""
+#define WiFi_CH_MAX 13
 
 ///////////////// GPIO use ////////////////
 #define IO_0 0
@@ -119,6 +120,7 @@ typedef struct
             bool autoCircling;    // auto circling mode
             float auto_circ_gain; // auto circling Gain(0.0-1.0)
             float spd_adj_gain0;  // auto adjust gain @ slow point
+            int WiFi_Ch;          // WiFi Ch. selection 0:auto 1-11:Ch. selection
         };
         uint8_t payloadArea[256 - sizeof(uint32_t)]; //
     };
@@ -134,7 +136,7 @@ typedef enum         // State definitions for automatic turn correction
 
 #define STRMAX 90
 #define STR_STOP 35
-#define MOTMAX 60 // MG90D max duty = 90%,21.1kHz @50deg()
+#define MOTMAX 50 // MG90D max duty = 90%,21.1kHz @50deg()
 #define MOT_SPEED_BACK (-20)
 #define EX1MAX 60
 #define EX1MIN (-10)
@@ -247,6 +249,8 @@ extern const ledc_channel_config_t ledc_channel;
     V(bt_autoCirc_Dn)   \
     V(bt_Spd_Adj_Gain0_UP) \
     V(bt_Spd_Adj_Gain0_DN) \
+    V(bt_WiFi_Ch_Up) \
+    V(bt_WiFi_Ch_Dn) \
     V(bt_Ld_Default)
 
 typedef enum

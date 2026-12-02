@@ -43,12 +43,13 @@ char *get_edit_data()
         "AUTO_CIRC_GAIN",// 15
         "DOSWEEP",       // 16
         "SPD_ADJ_GAIN0"  // 17
+        "WIFI_CH"        // 18
     ];
     */
 
     int len =
         snprintf(rescsv, sizeof(rescsv),
-                 "b,%d,%d,%s,%d,%d,%.3f,%.3f,%.3f,%d,%d,%.3f,%d,%.3f,%d,%.3f,%d,%.3f\n",
+                 "b,%d,%d,%s,%d,%d,%.3f,%.3f,%.3f,%d,%d,%.3f,%d,%.3f,%d,%.3f,%d,%.3f,%d\n",
                  PROGVER,
                  DATAVER,
                  "OK",
@@ -65,8 +66,8 @@ char *get_edit_data()
                  saved.str_cmd_speed,
                  saved.auto_circ_gain,
                  doSweep,
-                 saved.spd_adj_gain0
-                );
+                 saved.spd_adj_gain0,
+                 saved.WiFi_Ch);
 
     if (len >= sizeof(rescsv))
     {
@@ -405,7 +406,7 @@ esp_err_t put_command(control_msg_t *msg)
         if (saved.mot_spd > 0)
             saved.mot_spd--;
         rollgain_setup();
-        
+
         if (mot_out > 0) // Moving
         {
             set_mot_duty(saved.mot_spd, 0.0f);
@@ -563,13 +564,27 @@ esp_err_t put_command(control_msg_t *msg)
             saved.spd_adj_gain0 = 3.0f;
         else if (saved.spd_adj_gain0 < 1.0f)
             saved.spd_adj_gain0 = 1.0f;
-        break;  
-    
+        break;
+
     case bt_Spd_Adj_Gain0_DN:
         set_mot_duty(0.0f, 0.0f);
         saved.spd_adj_gain0 -= 0.01f;
         if (saved.spd_adj_gain0 < 1.0f)
             saved.spd_adj_gain0 = 1.0f;
+        break;
+
+    case bt_WiFi_Ch_Up:
+        set_mot_duty(0.0f, 0.0f);
+        saved.WiFi_Ch++;
+        if (saved.WiFi_Ch > WiFi_CH_MAX)
+            saved.WiFi_Ch = WiFi_CH_MAX;
+        break;
+
+    case bt_WiFi_Ch_Dn:
+        set_mot_duty(0.0f, 0.0f);
+        saved.WiFi_Ch--;
+        if (saved.WiFi_Ch < 0)
+            saved.WiFi_Ch = 0;
         break;
 
     case bt_Ld_Default:

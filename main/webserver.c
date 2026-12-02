@@ -27,6 +27,7 @@ static void wifi_init_softap(void)
 {
     uint8_t mac[6];
     char ssid[32];
+    uint8_t channel;
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
@@ -36,15 +37,19 @@ static void wifi_init_softap(void)
     snprintf(ssid, sizeof(ssid), "ROBOBIKE-%02X%02X%02X", mac[3], mac[4], mac[5]);
 
     size_t ssid_len = strlen(ssid);
-    // 1〜13(JAPAN ONLY) 1-11(World wide)
-    uint8_t channel = ((((uint16_t)mac[4] << 8 | (uint16_t)mac[5])) % 11) + 1; // 1 - 11
+    // 1〜13(JAPAN ONLY)WiFi_CH_MAX 1-11(World wide)
+    if (saved.WiFi_Ch > 0 && saved.WiFi_Ch <= WiFi_CH_MAX)
+        channel = saved.WiFi_Ch;
+    else
+        channel = ((((uint16_t)mac[4] << 8 | (uint16_t)mac[5])) % WiFi_CH_MAX) + 1;
+
     wifi_config_t wifi_config = {
         .ap = {
             .password = "",
             .ssid_len = (uint8_t)ssid_len,
             .channel = channel,
             .max_connection = 2,
-            .authmode = WIFI_AUTH_WPA_WPA2_PSK},
+            .authmode = WIFI_AUTH_OPEN},
     };
     memcpy(wifi_config.ap.ssid, ssid, ssid_len + 1);
 
@@ -56,6 +61,7 @@ static void wifi_init_softap(void)
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_LOGI(TAG, "Channel=%d", channel);
 }
 
 static void dhcp_set_captiveportal_url(void)
