@@ -7,7 +7,7 @@ Copyright 2026.11.30  ROBOBIKEJP M.Tanaami
 #pragma once
 
 #define PROGVER 1048 // version for program
-#define DATAVER 6    // version for saved data in NVS
+#define DATAVER 7    // version for saved data in NVS
 
 #include <stdint.h>
 #include <stdbool.h>

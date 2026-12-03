@@ -45,3 +45,13 @@ dist/
 # --- ローカル環境用ドットファイル ---
 .env.local
 *.log
+.tmp.driveupload/17024
+.tmp.driveupload/17036
+.tmp.driveupload/17038
+.tmp.driveupload/17040
+.tmp.driveupload/17042
+.tmp.driveupload/17046
+.tmp.driveupload/17074
+.tmp.driveupload/17076
+.tmp.driveupload/17078
+.tmp.driveupload/17080
