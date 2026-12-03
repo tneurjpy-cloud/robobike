@@ -6,7 +6,7 @@ Copyright 2026.11.30  ROBOBIKEJP M.Tanaami
 
 #pragma once
 
-#define PROGVER 1047 // version for program
+#define PROGVER 1048 // version for program
 #define DATAVER 6    // version for saved data in NVS
 
 #include <stdint.h>
@@ -49,7 +49,7 @@ Copyright 2026.11.30  ROBOBIKEJP M.Tanaami
 #include "IMU.h"
 
 #define ESP_WIFI_PASS ""
-#define WiFi_CH_MAX 13
+#define WiFi_CH_MAX 11
 
 ///////////////// GPIO use ////////////////
 #define IO_0 0
