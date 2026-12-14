@@ -1,6 +1,7 @@
 # --- ビルド生成物 ---
 # 基本的に build フォルダ全体を除外
 build/
+.tmp.driveupload/
 
 sdkconfig.old
 *.esp32.d
@@ -45,13 +46,3 @@ dist/
 # --- ローカル環境用ドットファイル ---
 .env.local
 *.log
-.tmp.driveupload/17024
-.tmp.driveupload/17036
-.tmp.driveupload/17038
-.tmp.driveupload/17040
-.tmp.driveupload/17042
-.tmp.driveupload/17046
-.tmp.driveupload/17074
-.tmp.driveupload/17076
-.tmp.driveupload/17078
-.tmp.driveupload/17080

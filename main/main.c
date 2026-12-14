@@ -1,161 +1,169 @@
-/*
-    ROBOBIKE with WiFi captive portal
-*/
+/*////////////////////////////////////////////////////////////////////////////////
+    main.c  ROBOBIKE with WiFi captive portal
+////////////////////////////////////////////////////////////////////////////////*/
+#include <stdio.h>
+#include <esp_log.h>
+#include <esp_sleep.h>
+#include <driver/gpio.h>
 
-#include "project.h"
+#include "app_config.h"
+#include "device_ctl.h"
+#include "imu.h"
+#include "servo.h"
+#include "task_watch.h"
+#include "web_server.h"
 
 static const char *TAG = "main";
 
-////////////////////////////////////////////////////////////////////////
-void check_sleep_indicator(void)
+static void check_sleep_indicator(void)
 {
     esp_sleep_source_t cause = esp_sleep_get_wakeup_causes();
 
     if (cause != ESP_SLEEP_WAKEUP_ALL)
     { // 450ms to do reset to shutdown
-        gpio_reset_pin(GPIO_LED);
-        gpio_set_direction(GPIO_LED, GPIO_MODE_OUTPUT);
+        gpio_reset_pin(PIN_LED);
+        gpio_set_direction(PIN_LED, GPIO_MODE_OUTPUT);
 
         // Flash the LED briefly (30 ms).
-        gpio_set_level(GPIO_LED, 1);
-        vTaskDelay(pdMS_TO_TICKS(30));
-        gpio_set_level(GPIO_LED, 0);
+        gpio_set_level(PIN_LED, 1);
+        app_delay_ms(30);
+        gpio_set_level(PIN_LED, 0);
 
         // Set the timer again and return to deep sleep.
-        esp_sleep_enable_timer_wakeup(SLEEPINTERVAL * 1000ULL); // usec
+        esp_sleep_enable_timer_wakeup(SLEEP_INTERVAL_MS * 1000ULL);
         esp_deep_sleep_start();
     }
 }
 
-// servo inspection Incoming Quality Control
-static void servoIncomingCheck()
+// Servo inspection Incoming Quality Control
+static void check_servo_incoming(void)
 {
-    if (gpio_get_level(GPIO_ISPCT) == 1)
+    if (gpio_get_level(PIN_ISPCT) != 1)
     {
-        ESP_LOGI(TAG, "Servo Incoming Quality Control");
-        set_mot_duty(0.0f, 0.0f);
-        set_str_cmd(0.0f, 0.0f);
-        set_ex1_angle(STD_RUN, 0.0f);
-        waitms(1000);
+        return;
+    }
 
-        for (;;)
-        {
-            if (gpio_get_level(GPIO_ISPCT) == 1)
-            {                          // Break-in mode
-                if (millis() > 60000u) // 1 minute
-                {
-                    return;
-                }
-                set_mot_duty((float)STRMAX, 0.0f);
-                set_str_cmd((float)STRMAX, 0.0f);
-                set_ex1_angle((float)STRMAX, 0.0f);
-                waitms(300);
+    ESP_LOGI(TAG, "Servo Incoming Quality Control");
+    servo_set_mot_duty(0.0f, 0.0f);
+    servo_set_str_cmd(0.0f, 0.0f);
+    servo_set_ex1_angle(STAND_RUN_DEG, 0.0f);
+    device_wait_ms(1000);
 
-                set_mot_duty((float)(-STRMAX), 0.0f);
-                set_str_cmd((float)(-STRMAX), 0.0f);
-                set_ex1_angle((float)(-STRMAX), 0.0f);
-                waitms(300);
+    for (;;)
+    {
+        if (gpio_get_level(PIN_ISPCT) == 1)
+        { // Break-in mode
+            if (app_millis() > 60000u)
+            {
+                return;
             }
-            else
-            {                                         // nutral,max,min mode
-                set_mot_duty((float)(-STRMAX), 0.0f); // min
-                set_str_cmd((float)(STRMAX), 0.0f);   // max
-                set_ex1_angle(0.0f, 0.0f);            // nut
-                waitms(300);
-            }
+            servo_set_mot_duty((float)STEER_MAX_DEG, 0.0f);
+            servo_set_str_cmd((float)STEER_MAX_DEG, 0.0f);
+            servo_set_ex1_angle((float)STEER_MAX_DEG, 0.0f);
+            device_wait_ms(300);
+
+            servo_set_mot_duty((float)(-STEER_MAX_DEG), 0.0f);
+            servo_set_str_cmd((float)(-STEER_MAX_DEG), 0.0f);
+            servo_set_ex1_angle((float)(-STEER_MAX_DEG), 0.0f);
+            device_wait_ms(300);
+        }
+        else
+        { // neutral, max, min mode
+            servo_set_mot_duty((float)(-STEER_MAX_DEG), 0.0f);
+            servo_set_str_cmd((float)STEER_MAX_DEG, 0.0f);
+            servo_set_ex1_angle(0.0f, 0.0f);
+            device_wait_ms(300);
         }
     }
 }
 
-// servo test
-static void deviceCheck()
+static void check_devices(void)
 {
-    // str
-    set_str_cmd(15.0f, 0.0f);
-    waitms(250);
-    set_str_cmd(0.0f, 0.0f);
-    waitms(250);
+    // Steering
+    servo_set_str_cmd(15.0f, 0.0f);
+    device_wait_ms(250);
+    servo_set_str_cmd(0.0f, 0.0f);
+    device_wait_ms(250);
 
-    // mot
-    set_mot_duty(10.0f, 0.0f);
-    waitms(150);
-    set_mot_duty(0.0f, 0.0f);
-    waitms(250);
+    // Motor
+    servo_set_mot_duty(10.0f, 0.0f);
+    device_wait_ms(150);
+    servo_set_mot_duty(0.0f, 0.0f);
+    device_wait_ms(250);
 
-    // ex1
-    set_ex1_angle(saved.ang_std_nut + STD_STD_NUT + 10.0f, 0.0f);
-    waitms(250);
-    set_ex1_angle(saved.ang_std_nut + STD_STD_NUT, 0.05f);
+    // Stand (ex1)
+    servo_set_ex1_angle(saved_cfg.ang_std_nut_deg + STAND_NEUTRAL_OFFSET_DEG + 10.0f, 0.0f);
+    device_wait_ms(250);
+    servo_set_ex1_angle(saved_cfg.ang_std_nut_deg + STAND_NEUTRAL_OFFSET_DEG, 0.05f);
 }
 
 void app_main(void)
 {
-    int maxcount = 0;
-    uint32_t lastdone;
+    int max_steer_count = 0;
+    uint32_t last_check_ms;
 
     check_sleep_indicator();
 
     esp_log_level_set("*", ESP_LOG_INFO);
     ESP_LOGI(TAG, "Start ROBOBIKE system");
-    chk_PCBver();
-    userdeviceinit();
-    printf("PCB version: %d\n", PCBver);
-    printf("PROGVER=%d DATAVER=%u SYSID=%s\n", PROGVER, DATAVER, SysID());
+    device_detect_pcb_version();
+    device_init();
+    printf("PCB version: %d\n", pcb_version);
+    printf("PROG_VER=%d DATA_VER=%u SYSID=%s\n", PROG_VER, DATA_VER, device_get_sys_id());
     printf("IMU gx=%f gy=%f gz=%f\n", acc.gx, acc.gy, acc.gz);
-    ESP_LOGI(TAG, "OpTime=%lus\n", saved.op_time_s);
+    ESP_LOGI(TAG, "OpTime=%lus", (unsigned long)saved_cfg.op_time_s);
 
-    if (IMU_init() != ESP_OK)
+    if (imu_init() != ESP_OK)
     {
         ESP_LOGE(TAG, "Failed to initialize IMU");
         while (true)
         {
-            set_led_brightness(LEDHIGH);
-            waitms(125);
-            set_led_brightness(LEDOFF);
-            waitms(125);
+            device_set_led_brightness(LED_BRIGHTNESS_HIGH);
+            device_wait_ms(125);
+            device_set_led_brightness(LED_BRIGHTNESS_OFF);
+            device_wait_ms(125);
         }
     }
 
     servo_init();
-    servoIncomingCheck();
-    deviceCheck();
+    check_servo_incoming();
+    check_devices();
 
-    webserver_start();
+    web_server_start();
+    task_watch_print_stats();
 
-    showTasks();
-
-    lastdone = millis();
+    last_check_ms = app_millis();
     for (;;)
     {
-        waitms(100);
+        device_wait_ms(100);
 
-        if (auto_en && (str_out >= (STRMAX - 2) || str_out <= -(STRMAX - 2)))
+        if (auto_en && (str_out_deg >= (STEER_MAX_DEG - 2) || str_out_deg <= -(STEER_MAX_DEG - 2)))
         { // Collision check
-            if (maxcount >= 5)
+            if (max_steer_count >= 5)
             {
-                auto_disable();
-                set_mot_duty(0.f, 0.f);
-                waitms(100);
-                set_ex1_angle(saved.ang_std_nut + STD_STD_NUT, 0.1f);
-                set_str_cmd(0.f, 0.5f);
-                maxcount = 0;
-                set_led_brightness(LEDLOW);
+                servo_auto_disable();
+                servo_set_mot_duty(0.0f, 0.0f);
+                device_wait_ms(100);
+                servo_set_ex1_angle(saved_cfg.ang_std_nut_deg + STAND_NEUTRAL_OFFSET_DEG, 0.1f);
+                servo_set_str_cmd(0.0f, 0.5f);
+                max_steer_count = 0;
+                device_set_led_brightness(LED_BRIGHTNESS_LOW);
             }
             else
             {
-                maxcount++;
+                max_steer_count++;
             }
         }
         else
         {
-            maxcount = 0;
+            max_steer_count = 0;
         }
 
-        if (isNms(&lastdone, 100))
+        if (is_elapsed_ms(&last_check_ms, 100))
         {
-            if ((mot_out == 0.0f) && ((millis() - userLastControlTime) >= SLEEP_DURATION_MS))
+            if ((mot_out_pct == 0.0f) && ((app_millis() - last_user_control_ms) >= SLEEP_DURATION_MS))
             {
-                deepSleep(SLEEPINTERVAL);
+                device_enter_deep_sleep(SLEEP_INTERVAL_MS);
             }
         }
     }

@@ -1,87 +1,89 @@
-/*//////////////////////////////////////////////////////////////////////////
-    control.c
-//////////////////////////////////////////////////////////////////////////*/
-#include "project.h"
+/*////////////////////////////////////////////////////////////////////////////////
+    control.c   Auto-circling state machine
+////////////////////////////////////////////////////////////////////////////////*/
+#include <driver/gpio.h>
 
-static uint32_t chk_start;
-int chgCount = 0;
-volatile TRunState runState = rsOuter;
+#include "app_config.h"
+#include "control.h"
+#include "servo.h"
 
-// servo control task
-// chk_start : start time of the state now
-void do_str_cmd_calc()
+static uint32_t state_start_ms = 0;
+static int state_change_count = 0;
+volatile run_state_t run_state = RUN_STATE_OUTER;
+
+void control_update_steer(void)
 {
-    uint32_t now = millis();
-    bool inCirc = !gpio_get_level(GPIO_IR_PTR);
+    uint32_t now_ms = app_millis();
+    bool in_circle = !gpio_get_level(PIN_IR_PTR);
 
-    if (!saved.autoCircling)
+    if (!saved_cfg.auto_circling)
     {
-        runState = rsOuter;
+        run_state = RUN_STATE_OUTER;
         return;
     }
 
-    switch (runState)
+    switch (run_state)
     {
-    case rsOuter: // Outside the circle: normal riding
-        if (inCirc && (now - chk_start > 1000))
+    case RUN_STATE_OUTER: // Outside the circle: normal riding
+        if (in_circle && (now_ms - state_start_ms > 1000))
         {
-            if (chgCount < 4)
+            if (state_change_count < 4)
             {
-                ++chgCount;
+                ++state_change_count;
             }
             else
             {
-                runState = rsInner_Correct;
-                chk_start = now;
-                chgCount = 0;
+                run_state = RUN_STATE_INNER_CORRECT;
+                state_start_ms = now_ms;
+                state_change_count = 0;
             }
         }
         else
         {
-            chgCount = 0;
+            state_change_count = 0;
         }
         break;
 
-    case rsInner_Correct: // Inside the circle: apply correction
-        if (!inCirc)
-        { // Outside the circle
-            if (chgCount < 4)
+    case RUN_STATE_INNER_CORRECT: // Inside the circle: apply correction
+        if (!in_circle)
+        {
+            if (state_change_count < 4)
             {
-                ++chgCount;
+                ++state_change_count;
             }
             else
             {
-                runState = rsOuter;
-                chk_start = now;
-                chgCount = 0;
+                run_state = RUN_STATE_OUTER;
+                state_start_ms = now_ms;
+                state_change_count = 0;
             }
         }
 
-        if ((now - chk_start) >= AUTOCORRECTTIME)
+        if ((now_ms - state_start_ms) >= AUTO_CORRECT_TIME_MS)
         {
-            runState = rsInner_Stable;
-            chk_start = now;
-            chgCount = 0;
+            run_state = RUN_STATE_INNER_STABLE;
+            state_start_ms = now_ms;
+            state_change_count = 0;
         }
         break;
 
-    case rsInner_Stable: // Inside the circle: correction complete
-        if (!inCirc && (now - chk_start > 1000))
+    case RUN_STATE_INNER_STABLE: // Inside the circle: correction complete
+        if (!in_circle && (now_ms - state_start_ms > 1000))
         {
-            if (chgCount < 4)
+            if (state_change_count < 4)
             {
-                ++chgCount;
+                ++state_change_count;
             }
             else
             {
-                runState = rsOuter;
-                chk_start = now;
-                chgCount = 0;
+                run_state = RUN_STATE_OUTER;
+                state_start_ms = now_ms;
+                state_change_count = 0;
             }
         }
         else
         {
-            chgCount = 0;
+            state_change_count = 0;
         }
         break;
     }

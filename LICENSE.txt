@@ -1,0 +1,33 @@
+ROBOBIKE Custom Non-Commercial / Educational & Research License
+
+Copyright (c) 2026 ROBOBIKEJP M.Tanaami
+
+1. Permitted Uses (Educational, Research, and Non-Commercial)
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of this software and associated documentation files (the
+"Software"), to use, copy, modify, merge, publish, and distribute the Software
+for educational, academic research, or personal non-commercial purposes,
+subject to the following conditions:
+
+  (a) The above copyright notice and this permission notice shall be included
+      in all copies or substantial portions of the Software.
+  (b) Any distribution of the Software or derivative works must also remain
+      under these same non-commercial, educational, and research terms.
+
+2. Commercial Use Requires a Separate License
+Any commercial use of the Software—including, without limitation, selling the
+Software or products incorporating the Software, using the Software in
+commercial services, or using the Software for internal business operations
+by a for-profit entity—is NOT permitted under this license and requires a
+separate written commercial license agreement with the copyright holder.
+
+For commercial licensing inquiries, please contact: robobike01@robobikejp.com
+
+3. Disclaimer of Warranty and Limitation of Liability
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

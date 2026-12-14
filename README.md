@@ -10,6 +10,10 @@ ESP-IDF components and tools paths depend on installation location
 * Control Logic
 The ROBOBIKE utilizes a dual-loop control system: an outer steering PD loop and an inner roll rate feedback loop to achieve self-balancing via counter-steering.
 
+## License
+- **Educational, Research, and Personal Non-Commercial Use**: Free to use, modify, and redistribute (see `LICENSE`).
+- **Commercial Use**: Requires a separate commercial license agreement. Please contact [連絡先].
+
 ## Control System Architecture
 
 ```mermaid
@@ -59,30 +63,26 @@ Please install the ESP-IDF extension in VS-Code before building this project.
 -----------------------------------------------------------  
 * Settings from menuconfig are saved to \project\sdkconfig  
 * Change via menuconfig, KCONFIG Name:  
-    Flash size : 4MB  
-    Partition Table : Custom Partition Table CSV  
-        CSV file : partitions.csv  
-    configUSE_TRACE_FACILITY : checked  
-    configGENERATE_RUN_TIME_STATS : checked
-    configTICK_RATE_HZ : 100
+  - Flash size : 4MB  
+  - Partition Table : Custom Partition Table CSV  
+  - CSV file : partitions.csv  
+  - configUSE_TRACE_FACILITY : checked  
+  - configGENERATE_RUN_TIME_STATS : checked
+  - configTICK_RATE_HZ : 100
 * For debug with GDB, delete "launch.json"
-    Full Clean
-    Select Target to esp32c3 via USB JTAG
-    Select COM port, Build and flash
-    Power down the target and perform a complete system reboot.
-    OpenOCD Server, select "Eclipse CDT..."
-    Full Clean
-    Slelect Target to esp32c3 via USB JTAG
-    Select COM port, Build and flash
-    Power down the target and perform a complete system reboot.
-    OpenOCD Server, select "Eclipse CDT..."
+  - Full Clean
+  - Select Target to esp32c3 via USB JTAG
+  - Select COM port, Build and flash
+  - Power down the target and perform a complete system reboot.
+  - OpenOCD Server, select "Eclipse CDT..."
 -----------------------------------------------------------  
 
 * Change Log  
 ```text
 Date        CODE    DATA    Description
 ------------------------------------------------------------------------------------------
-2026.12.03  1048    6       Dbg: WiFi authmode, Ch.
+2026.12.10  1049    7       Chg. Refactor SPI communication
+2026.12.03  1048    7       Dbg: WiFi authmode, Ch.
 2026.12.03  1047    6       Chg: WiFi authmode, Ch., Str. spd tune
 2026.11.30  1046    6       Chg: Adjustable feedback gain tuning
 2026.11.22  1045    6       Chg: Servo break-in, expanded travel range >> +-700us

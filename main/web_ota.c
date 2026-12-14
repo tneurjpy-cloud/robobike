@@ -1,7 +1,19 @@
-#include "project.h"
+/*////////////////////////////////////////////////////////////////////////////////
+    web_ota.c   OTA firmware update HTTP handlers
+////////////////////////////////////////////////////////////////////////////////*/
+#include <esp_http_server.h>
+#include <esp_log.h>
 #include <esp_ota_ops.h>
+#include <esp_partition.h>
+#include <esp_system.h>
 
-#define ESP32BINMARK 0xE9
+#include "app_config.h"
+#include "device_ctl.h"
+#include "servo.h"
+#include "web_ota.h"
+
+#define ESP32_BIN_MAGIC     0xE9
+#define OTA_BUF_SIZE        1024
 
 static const char *TAG = "web_ota";
 
@@ -9,16 +21,13 @@ extern const char ota_start[] asm("_binary_ota_html_start");
 extern const char ota_end[] asm("_binary_ota_html_end");
 extern const int32_t ota_len asm("ota_html_length");
 
-/////////////////////////////////////////////////////////////////////////////
-/// @brief  Endpoint: "http://192.168.4.1/ota"
-/// @param req
-/// @return
+static char ota_rx_buffer[OTA_BUF_SIZE];
+
 static esp_err_t ota_get_handler(httpd_req_t *req)
 {
     ESP_LOGI(TAG, "Serve ota page");
     httpd_resp_set_type(req, "text/html; charset=UTF-8");
     httpd_resp_send(req, ota_start, ota_len);
-
     return ESP_OK;
 }
 
@@ -27,26 +36,18 @@ const httpd_uri_t ota_get = {
     .method = HTTP_GET,
     .handler = ota_get_handler};
 
-////////////////////////////////////////////////////////////////////////////
-#define OTA_BUFF_SIZE 1024 // Receive buffer size (1KB)
-
-/// @brief  "POST /update" handler
-///         Sequentially writes raw binary sent from PC to the OTA partition.
-static char rx_buffer[OTA_BUFF_SIZE];
 static esp_err_t ota_post_handler(httpd_req_t *req)
 {
     esp_ota_handle_t update_handle = 0;
-    const esp_partition_t *update_partition = NULL;
 
     ESP_LOGI(TAG, "Starting OTA update...");
 
-    // 0. Stop servo PWM output to avoid interference during OTA update
-    auto_disable();
-    set_led_brightness(LEDHIGH);
-    stopServo = true;
+    // Stop servo PWM output during OTA update
+    servo_auto_disable();
+    device_set_led_brightness(LED_BRIGHTNESS_HIGH);
+    stop_servo = true;
 
-    // 1. Get the next OTA partition to write
-    update_partition = esp_ota_get_next_update_partition(NULL);
+    const esp_partition_t *update_partition = esp_ota_get_next_update_partition(NULL);
     if (update_partition == NULL)
     {
         ESP_LOGE(TAG, "OTA partition not found.");
@@ -55,7 +56,6 @@ static esp_err_t ota_post_handler(httpd_req_t *req)
     }
     ESP_LOGI(TAG, "Writing to partition: %s", update_partition->label);
 
-    // 2. Begin OTA update
     esp_err_t err = esp_ota_begin(update_partition, OTA_SIZE_UNKNOWN, &update_handle);
     if (err != ESP_OK)
     {
@@ -65,16 +65,13 @@ static esp_err_t ota_post_handler(httpd_req_t *req)
     }
 
     int remaining = req->content_len;
-    int received;
-    bool is_first_packet = true; // Flag for first packet validation
-
+    bool is_first_packet = true;
     ESP_LOGI(TAG, "Receiving data... Total length: %d bytes", remaining);
 
-    // 3. Loop to receive POST data and write to flash
     while (remaining > 0)
     {
-        int recv_to_read = (remaining < OTA_BUFF_SIZE) ? remaining : OTA_BUFF_SIZE;
-        received = httpd_req_recv(req, rx_buffer, recv_to_read);
+        int to_read = (remaining < OTA_BUF_SIZE) ? remaining : OTA_BUF_SIZE;
+        int received = httpd_req_recv(req, ota_rx_buffer, to_read);
 
         if (received <= 0)
         {
@@ -92,21 +89,17 @@ static esp_err_t ota_post_handler(httpd_req_t *req)
         if (is_first_packet)
         {
             is_first_packet = false;
-
-            // Check if the first byte is the ESP32 binary identifier (0xE9)
-            if ((uint8_t)rx_buffer[0] != ESP32BINMARK)
+            if ((uint8_t)ota_rx_buffer[0] != ESP32_BIN_MAGIC)
             {
-                ESP_LOGE(TAG, "Invalid file: Magic byte is not 0xE9 (0x%02X)", (uint8_t)rx_buffer[0]);
+                ESP_LOGE(TAG, "Invalid file: Magic byte is not 0xE9 (0x%02X)", (uint8_t)ota_rx_buffer[0]);
                 esp_ota_abort(update_handle);
-                // Return 400 Bad Request to the client
                 httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid firmware image (Missing 0xE9)");
                 return ESP_FAIL;
             }
             ESP_LOGI(TAG, "Firmware header validation (0xE9) successful.");
         }
 
-        // Write data to OTA partition sequentially
-        err = esp_ota_write(update_handle, (const void *)rx_buffer, received);
+        err = esp_ota_write(update_handle, (const void *)ota_rx_buffer, received);
         if (err != ESP_OK)
         {
             ESP_LOGE(TAG, "esp_ota_write failed: %s", esp_err_to_name(err));
@@ -120,7 +113,6 @@ static esp_err_t ota_post_handler(httpd_req_t *req)
 
     ESP_LOGI(TAG, "All data received and written successfully.");
 
-    // 4. Finalize OTA writing (checksum validation)
     err = esp_ota_end(update_handle);
     if (err != ESP_OK)
     {
@@ -129,7 +121,6 @@ static esp_err_t ota_post_handler(httpd_req_t *req)
         return ESP_FAIL;
     }
 
-    // 5. Switch to the new boot partition
     err = esp_ota_set_boot_partition(update_partition);
     if (err != ESP_OK)
     {
@@ -139,13 +130,10 @@ static esp_err_t ota_post_handler(httpd_req_t *req)
     }
 
     ESP_LOGI(TAG, "OTA update successful. Rebooting...");
-
-    // Send success response (Status 200) to client
     httpd_resp_set_type(req, "text/plain");
     httpd_resp_send(req, "Success", HTTPD_RESP_USE_STRLEN);
 
-    // Wait a moment for the response to be sent, then restart
-    vTaskDelayms(1000);
+    app_delay_ms(1000);
     esp_restart();
 
     return ESP_OK;
