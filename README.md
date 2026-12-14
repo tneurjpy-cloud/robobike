@@ -81,7 +81,7 @@ Please install the ESP-IDF extension in VS-Code before building this project.
 ```text
 Date        CODE    DATA    Description
 ------------------------------------------------------------------------------------------
-2026.12.10  1049    7       Chg. Refactor SPI communication
+2026.12.15  1049    7       Chg. Refactor SPI comm., unify identifier naming conventions
 2026.12.03  1048    7       Dbg: WiFi authmode, Ch.
 2026.12.03  1047    6       Chg: WiFi authmode, Ch., Str. spd tune
 2026.11.30  1046    6       Chg: Adjustable feedback gain tuning

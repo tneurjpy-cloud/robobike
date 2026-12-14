@@ -1,5 +1,5 @@
 /******************************************************************************
-    servo_pwm.c (formerly PWMuse.c)    2026.11.22  ROBOBIKEJP.COM  JAPAN
+    servo_pwm.c (formerly PWMuse.c)    2026.12.15  ROBOBIKEJP.COM  JAPAN
 
     == : H level, task exec
     __ : L level or stop, task sleep

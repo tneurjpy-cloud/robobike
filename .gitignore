@@ -1,6 +1,8 @@
 # --- ビルド生成物 ---
 # 基本的に build フォルダ全体を除外
 build/
+# --- 一時ファイル ---
+.tmp.driveupload/
 .tmp.driveupload/
 
 sdkconfig.old
