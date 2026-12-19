@@ -5,7 +5,6 @@
 ////////////////////////////////////////////////////////////////////////////////*/
 #pragma once
 
-#include <stdbool.h>
 #include <stdint.h>
 
 #include <esp_err.h>
@@ -83,7 +82,7 @@
 #define LED_RESOLUTION      LEDC_TIMER_8_BIT
 
 #define LED_BRIGHTNESS_HIGH 255
-#define LED_BRIGHTNESS_LOW  32
+#define LED_BRIGHTNESS_LOW  8
 #define LED_BRIGHTNESS_OFF  0
 
 ///////////////// Buffers & sleep ////////////////

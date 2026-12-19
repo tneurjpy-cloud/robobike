@@ -3,7 +3,7 @@ https://github.com/tneurjpy-cloud/robobike
 | ----------------- | -------- |
 
 ROBOBIKE: Autonomous Self-Balancing Bicycle Robot  
-Copyright 2026.11.05    Masayuki Tanaami      ROBOBIKEJP    Japan  
+Copyright 2026.12.15    Masayuki Tanaami      ROBOBIKEJP    Japan  
 
 ESP-IDF components and tools paths depend on installation location  
 
